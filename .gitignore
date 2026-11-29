@@ -1,0 +1,13 @@
+.cache/
+data/
+__pycache__/
+*.pyc
+*.zip
+*.modb
+*.db
+*.sqlite*
+*.parquet
+*.jsonl
+node_modules/
+dist/
+.arvo/

@@ -1,0 +1,6 @@
+[package]
+name = "reformed-bible-crucible"
+version = "0.1.0"
+
+[dependencies]
+modb = { path = "../../../code/modb" }
