@@ -91,15 +91,19 @@ fn decode_param(raw: Text) : Text
 end
 
 fn get_health(rf: ReadFiles) : Result(HealthStatus, ApiError)
-  kv_tx = try Modb.with_shared_lock(rf, kv_path(), wrap_modb, fn(s) Ok(Modb.txid(s)) end)
-  fts_tx = try Modb.with_shared_lock(rf, fts_path(), wrap_modb, fn(s) Ok(Modb.txid(s)) end)
+  kv_tx = try Modb.with_shared_lock_preverified(rf, kv_path(), wrap_modb, fn(s)
+    Ok(Modb.txid(s))
+  end)
+  fts_tx = try Modb.with_shared_lock_preverified(rf, fts_path(), wrap_modb, fn(s)
+    Ok(Modb.txid(s))
+  end)
   Ok(HealthStatus(status: "ok", kv_txid: kv_tx, fts_txid: fts_tx))
 end
 
 fn get_verse(rf: ReadFiles, key: Text) : Result(VerseRow, ApiError)
   k = decode_param(key)
   tbl = verses_table()
-  Modb.with_shared_lock(
+  Modb.with_shared_lock_preverified(
     rf,
     kv_path(),
     wrap_modb,
@@ -113,7 +117,7 @@ end
 fn get_commentary(rf: ReadFiles, key: Text) : Result(CommentaryRow, ApiError)
   k = decode_param(key)
   tbl = commentary_table()
-  Modb.with_shared_lock(
+  Modb.with_shared_lock_preverified(
     rf,
     kv_path(),
     wrap_modb,
@@ -126,7 +130,7 @@ end
 
 fn get_chapter(rf: ReadFiles, prefix: Text) : Result(ChapterOut, ApiError)
   pfx = decode_param(prefix)
-  Modb.with_shared_lock(
+  Modb.with_shared_lock_preverified(
     rf,
     kv_path(),
     wrap_modb,
@@ -138,16 +142,23 @@ fn get_chapter(rf: ReadFiles, prefix: Text) : Result(ChapterOut, ApiError)
   )
 end
 
-fn search_corpus(rf: ReadFiles, q: Text, limit: Option(Int)) : Result(SearchOut, ApiError)
+fn search_corpus(rf: ReadFiles, q: Text, limit: Option(Int), mode: Option(Text)) : Result(
+  SearchOut,
+  ApiError
+)
   cap = limit or 20
   f_idx = Fts.index("corpus")
   opts = Fts.default_search_options(cap)
-  Modb.with_shared_lock(
+  smode = case mode
+    Some("and"): Fts.MatchAnd
+    Some(_) | None: Fts.MatchOr
+  end
+  Modb.with_shared_lock_preverified(
     rf,
     fts_path(),
     wrap_modb,
     fn(s)
-      hits = try Fts.search(s, f_idx, q, opts).map_error(wrap_fts)
+      hits = try Fts.search_v2(s, f_idx, q, opts, smode).map_error(wrap_fts)
       Ok(SearchOut(query: q, returned: hits.size, hits: hits))
     end
   )

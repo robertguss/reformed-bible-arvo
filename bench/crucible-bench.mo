@@ -1,7 +1,8 @@
-## Phase 0 Crucible Benchmark: MoDB v0.9.0 KV / Overflow Chains / FTS on the Reformed Bible Slice.
+## Phase 1 Crucible Benchmark: Pure MoDB Bulk, Value Compression, Preverified Reads, and FTS v2.
 module CrucibleBench
 use Json
 use Modb
+use Modb.Bulk
 use Modb.Fts
 use Modb.Table
 
@@ -70,7 +71,7 @@ fn elapsed_ms(clock: Clock, start: Time) : Int
 end
 
 fn unescape_tsv(s: Text) : Text
-  s.replace("\\n", "\n").replace("\\\\", "\\")
+  if s.contains?("\\"): s.replace("\\n", "\n").replace("\\\\", "\\") else: s
 end
 
 fn file_size_bytes(files: Files, path: Text) : Result(Int, Text)
@@ -252,11 +253,24 @@ fn parse_fts_docs(raw: Text, limit_n: Int) : List(Fts.DocumentInput)
   docs
 end
 
+fn encode_table_rows(
+  tbl: Table.Table(Text, V),
+  entries: List((Text, V))
+) : List((Bytes, Bytes))
+  var out = []
+  enc_key = tbl.key_codec.encode
+  enc_val = tbl.encode_value
+  for (k, v) in entries
+    out = out.append((enc_key(k), enc_val(v)))
+  end
+  out
+end
+
 fn run_kv_bench(console: Console, files: Files, clock: Clock) : Result(Json, Text)
   kv_path = "bench/crucible-kv.modb"
   try remove_if_exists(files, kv_path)
 
-  console.print("=== Benchmark 1: Pure MoDB v0.9.0 KV + Overflow Chains (48,155 rows) ===")
+  console.print("=== Benchmark 1: Pure MoDB Bulk + Value Compression (48,155 rows) ===")
   v_raw = try files.read_text("slice/verses.part1.tsv").map_error(fn(e) e.to_text end)
   (verse_rows, verse_keys) = parse_verses(v_raw)
 
@@ -288,53 +302,75 @@ fn run_kv_bench(console: Console, files: Files, clock: Clock) : Result(Json, Tex
       .size}), confessions=#{conf_rows.size}, words=#{word_rows.size}, lexicon=#{lex_rows.size}"
   )
 
-  db0 = try Modb.open(files, kv_path).map_error(fn(e) e.to_text end)
+  vtbl = verses_table()
+  ctbl = commentary_table()
+  cftbl = confessions_table()
+  wtbl = words_table()
+  ltbl = lexicon_table()
+
+  t_bulk = clock.now
+  b0 = try Bulk.open(files, kv_path, Bulk.default_options()).map_error(fn(e) e.to_text end)
 
   tv = clock.now
-  db1 = try load_kv_batches(db0, verses_table(), verse_rows, 500)
+  b1 = try Bulk.put_bucket_unsorted(b0, "verses", encode_table_rows(vtbl, verse_rows)).map_error(fn(e)
+    e.to_text
+  end)
   verses_ms = elapsed_ms(clock, tv)
-  console.print("Load verses (#{verse_rows.size} rows, batch 500): #{verses_ms} ms")
+  console.print("Bulk verses (#{verse_rows.size} rows): #{verses_ms} ms")
 
   tc = clock.now
-  db2 = try load_kv_batches(db1, commentary_table(), comm_rows_all, 100)
+  b2 = try Bulk.put_bucket_unsorted(b1, "commentary", encode_table_rows(ctbl, comm_rows_all))
+    .map_error(fn(e) e.to_text end)
   comm_ms = elapsed_ms(clock, tc)
-  console.print("Load commentary (#{comm_rows_all.size} rows, batch 100): #{comm_ms} ms")
+  console.print("Bulk commentary (#{comm_rows_all.size} rows): #{comm_ms} ms")
 
   tcf = clock.now
-  db3 = try load_kv_batches(db2, confessions_table(), conf_rows, 200)
+  b3 = try Bulk.put_bucket_unsorted(b2, "confessions", encode_table_rows(cftbl, conf_rows))
+    .map_error(fn(e) e.to_text end)
   conf_ms = elapsed_ms(clock, tcf)
-  console.print("Load confessions (#{conf_rows.size} rows, batch 200): #{conf_ms} ms")
+  console.print("Bulk confessions (#{conf_rows.size} rows): #{conf_ms} ms")
 
   tw = clock.now
-  db4 = try load_kv_batches(db3, words_table(), word_rows, 500)
+  b4 = try Bulk.put_bucket_unsorted(b3, "words", encode_table_rows(wtbl, word_rows)).map_error(fn(e)
+    e.to_text
+  end)
   words_ms = elapsed_ms(clock, tw)
-  console.print("Load words (#{word_rows.size} rows, batch 500): #{words_ms} ms")
+  console.print("Bulk words (#{word_rows.size} rows): #{words_ms} ms")
 
   tl = clock.now
-  db5 = try load_kv_batches(db4, lexicon_table(), lex_rows, 500)
+  b5 = try Bulk.put_bucket_unsorted(b4, "lexicon", encode_table_rows(ltbl, lex_rows)).map_error(fn(e)
+    e.to_text
+  end)
   lex_ms = elapsed_ms(clock, tl)
-  console.print("Load lexicon (#{lex_rows.size} rows, batch 500): #{lex_ms} ms")
+  console.print("Bulk lexicon (#{lex_rows.size} rows): #{lex_ms} ms")
 
-  total_load_ms = verses_ms + comm_ms + conf_ms + words_ms + lex_ms
-  kv_pages = Modb.page_count(db5)
+  committed = try Bulk.finish(b5, 1).map_error(fn(e) e.to_text end)
+  total_load_ms = elapsed_ms(clock, t_bulk)
+
+  db5 = try Modb.open_read_only(files.read_only, kv_path).map_error(fn(e) e.to_text end)
+  kv_pages = committed.total_pages
   kv_size = try file_size_bytes(files, kv_path)
 
   tver = clock.now
   rep = try Modb.verify(db5).map_error(fn(e) e.to_text end)
   verify_ms = elapsed_ms(clock, tver)
+  if rep.live_pages + rep.freelist_chain_pages + rep.free_entries != rep.page_count
+    return Error("KV leak detected by Modb.verify")
+  end
   console.print(
-    "KV total_load=#{total_load_ms} ms | size=#{kv_size} B | pages=#{kv_pages} | verify=#{verify_ms} ms (live=#{rep
+    "KV bulk total=#{total_load_ms} ms | size=#{kv_size} B | pages=#{kv_pages} | verify=#{verify_ms} ms (live=#{rep
       .live_pages}, free=#{rep.free_entries})"
   )
 
-  ## Warm lookups on db5
-  vtbl = verses_table()
-  ctbl = commentary_table()
+  ## Preverified fast read-only open benchmarks (SHA-256 checked on MetaPages; fast framing on leaves)
+  fast_db = try Modb.open_read_only_preverified(files.read_only, kv_path).map_error(fn(e)
+    e.to_text
+  end)
 
   twv = clock.now
   for i in 0..1000
     k = verse_keys.get((i * 97).floor_mod(verse_keys.size)) or ""
-    case try Table.get(db5, vtbl, k).map_error(fn(e) e.to_text end)
+    case try Table.get(fast_db, vtbl, k).map_error(fn(e) e.to_text end)
       Some(_): Unit
       None: return Error("missing warm verse #{k}")
     end
@@ -344,7 +380,7 @@ fn run_kv_bench(console: Console, files: Files, clock: Clock) : Result(Json, Tex
   twc = clock.now
   for i in 0..200
     k = large_comm_keys.get((i * 37).floor_mod(large_comm_keys.size)) or ""
-    case try Table.get(db5, ctbl, k).map_error(fn(e) e.to_text end)
+    case try Table.get(fast_db, ctbl, k).map_error(fn(e) e.to_text end)
       Some(_): Unit
       None: return Error("missing warm large commentary #{k}")
     end
@@ -353,7 +389,7 @@ fn run_kv_bench(console: Console, files: Files, clock: Clock) : Result(Json, Tex
 
   tws = clock.now
   for _ in 0..100
-    hits = try Modb.prefix_scan(db5, "verses", "bsb|Rom|008|".bytes, 0).map_error(fn(e)
+    hits = try Modb.prefix_scan(fast_db, "verses", "bsb|Rom|008|".bytes, 0).map_error(fn(e)
       e.to_text
     end)
     if hits.size != 39
@@ -362,8 +398,10 @@ fn run_kv_bench(console: Console, files: Files, clock: Clock) : Result(Json, Tex
   end
   warm_scan_100_ms = elapsed_ms(clock, tws)
 
-  ## Cold lookups (fresh Modb.open with empty cache)
-  cold_db = try Modb.open(files, kv_path).map_error(fn(e) e.to_text end)
+  ## Cold lookups (fresh open_read_only_preverified with empty cache)
+  cold_db = try Modb.open_read_only_preverified(files.read_only, kv_path).map_error(fn(e)
+    e.to_text
+  end)
   tcv = clock.now
   for i in 0..1000
     k = verse_keys.get((i * 97).floor_mod(verse_keys.size)) or ""
@@ -374,7 +412,9 @@ fn run_kv_bench(console: Console, files: Files, clock: Clock) : Result(Json, Tex
   end
   cold_verse_1000_ms = elapsed_ms(clock, tcv)
 
-  cold_db2 = try Modb.open(files, kv_path).map_error(fn(e) e.to_text end)
+  cold_db2 = try Modb.open_read_only_preverified(files.read_only, kv_path).map_error(fn(e)
+    e.to_text
+  end)
   tcc = clock.now
   for i in 0..200
     k = large_comm_keys.get((i * 37).floor_mod(large_comm_keys.size)) or ""
@@ -387,7 +427,9 @@ fn run_kv_bench(console: Console, files: Files, clock: Clock) : Result(Json, Tex
 
   ## Owen largest single Hebrews section (411 KiB) warm vs cold
   owen_key = "owen-hebrews|Heb|00000|Heb.1.1-Heb.1.2"
-  cold_db3 = try Modb.open(files, kv_path).map_error(fn(e) e.to_text end)
+  cold_db3 = try Modb.open_read_only_preverified(files.read_only, kv_path).map_error(fn(e)
+    e.to_text
+  end)
   to_cold = clock.now
   _ = try Table.get(cold_db3, ctbl, owen_key).map_error(fn(e) e.to_text end)
   owen_cold_ms = elapsed_ms(clock, to_cold)
@@ -396,7 +438,7 @@ fn run_kv_bench(console: Console, files: Files, clock: Clock) : Result(Json, Tex
   owen_warm_ms = elapsed_ms(clock, to_warm)
 
   console.print(
-    "KV reads: warm_1000_verse=#{warm_verse_1000_ms} ms | cold_1000_verse=#{cold_verse_1000_ms} ms | warm_200_large_comm=#{warm_comm_200_ms} ms | cold_200_large_comm=#{cold_comm_200_ms} ms | warm_100_chap_scan=#{warm_scan_100_ms} ms | owen_411k_cold=#{owen_cold_ms} ms / warm=#{owen_warm_ms} ms"
+    "KV reads (preverified): warm_1000_verse=#{warm_verse_1000_ms} ms | cold_1000_verse=#{cold_verse_1000_ms} ms | warm_200_large_comm=#{warm_comm_200_ms} ms | cold_200_large_comm=#{cold_comm_200_ms} ms | warm_100_chap_scan=#{warm_scan_100_ms} ms | owen_411k_cold=#{owen_cold_ms} ms / warm=#{owen_warm_ms} ms"
   )
 
   Ok(
@@ -431,61 +473,55 @@ fn run_fts_bench(console: Console, files: Files, clock: Clock, max_docs: Int) : 
   fts_path = "bench/crucible-fts.modb"
   try remove_if_exists(files, fts_path)
 
-  console.print("=== Benchmark 2: Pure MoDB v0.9.0 FTS Staged Indexing (cap=#{max_docs}) ===")
-  f_raw = try files.read_text("slice/docs_fts.part1.tsv").map_error(fn(e) e.to_text end)
-  docs = parse_fts_docs(f_raw, max_docs)
-  console.print("Loaded #{docs.size} FTS docs from slice/docs_fts.part1.tsv")
-
+  console.print("=== Benchmark 2: Pure MoDB Streaming FTS v2 Indexing (all 17,333 Crucible docs) ===")
   f_idx = Fts.index("corpus")
-  var db = try Modb.open(files, fts_path).map_error(fn(e) e.to_text end)
+  b0 = try Bulk.open(files, fts_path, Bulk.default_options()).map_error(fn(e) e.to_text end)
+  var st = try Fts.begin_bulk_stream(files, b0, f_idx, "bench/crucible_spill").map_error(fn(e)
+    Fts.to_text(e)
+  end)
 
-  var offset = 0
-  batch = 250
   t_start = clock.now
+  var total_loaded = 0
   var checkpoints = []
-  var next_cp = 1000
-  var stopped_early = false
+  var next_cp = 5000
 
-  while offset < docs.size
-    chunk = docs.drop(offset).take(batch)
-    db = try Fts.index_documents(db, f_idx, chunk).map_error(fn(e) Fts.to_text(e) end)
-    offset += chunk.size
+  for part_path in [
+    "slice/docs_fts.part1.tsv",
+    "slice/docs_fts.part2.tsv",
+    "slice/docs_fts.part3.tsv",
+    "slice/docs_fts.part4.tsv"
+  ]
+    remaining = max_docs - total_loaded
+    break if remaining <= 0
+    f_raw = try files.read_text(part_path).map_error(fn(e) e.to_text end)
+    chunk_docs = parse_fts_docs(f_raw, remaining)
+    st = try Fts.push_bulk_chunk(st, chunk_docs).map_error(fn(e) Fts.to_text(e) end)
+    total_loaded += chunk_docs.size
     cum_ms = elapsed_ms(clock, t_start)
-
-    if offset >= next_cp or offset == docs.size
-      pages = Modb.page_count(db)
-      sz = try file_size_bytes(files, fts_path)
-      console.print(
-        "FTS checkpoint docs=#{offset}: cumulative=#{cum_ms} ms | pages=#{pages} | bytes=#{sz}"
-      )
+    if total_loaded >= next_cp or part_path == "slice/docs_fts.part4.tsv"
+      console.print("FTS streamed docs=#{total_loaded}: elapsed=#{cum_ms} ms")
       checkpoints = checkpoints.append(
-        Json.Object({
-          "docs": Json.int(offset),
-          "cumulative_ms": Json.int(cum_ms),
-          "pages": Json.int(pages),
-          "file_bytes": Json.int(sz)
-        })
+        Json.Object({"docs": Json.int(total_loaded), "cumulative_ms": Json.int(cum_ms)})
       )
-      if next_cp == 1000
-        next_cp = 2500
-      else
-        next_cp += 2500
-      end
-    end
-
-    if cum_ms > 90000 and offset < docs.size
-      console.print("FTS cap 90s reached at docs=#{offset}, stopping staged indexing cleanly.")
-      stopped_early = true
-      break
+      next_cp += 5000
     end
   end
 
-  indexed_n = offset
+  (b1, fst) = try Fts.finish_bulk_stream(st).map_error(fn(e) Fts.to_text(e) end)
+  committed = try Bulk.finish(b1, 1).map_error(fn(e) e.to_text end)
   total_fts_ms = elapsed_ms(clock, t_start)
   fts_size = try file_size_bytes(files, fts_path)
-  fst = try Fts.stats(db, f_idx).map_error(fn(e) Fts.to_text(e) end)
+
+  db_strict = try Modb.open_read_only(files.read_only, fts_path).map_error(fn(e) e.to_text end)
+  vr = try Modb.verify(db_strict).map_error(fn(e) e.to_text end)
+  if vr.live_pages + vr.freelist_chain_pages + vr.free_entries != vr.page_count
+    return Error("FTS leak detected by Modb.verify")
+  end
+
+  db = try Modb.open_read_only_preverified(files.read_only, fts_path).map_error(fn(e) e.to_text end)
   console.print(
-    "FTS stats: docs=#{fst.doc_count}, tokens=#{fst.total_tokens}, size=#{fts_size} B, total_ms=#{total_fts_ms}"
+    "FTS v2 stats: docs=#{fst.doc_count}, tokens=#{fst.total_tokens}, size=#{fts_size} B, pages=#{committed
+      .total_pages}, build_ms=#{total_fts_ms}"
   )
 
   queries = [
@@ -512,17 +548,18 @@ fn run_fts_bench(console: Console, files: Files, clock: Clock, max_docs: Int) : 
   ]
 
   opts_top20 = Fts.default_search_options(20)
-  opts_count = Fts.default_search_options(10000)
+  opts_count = Fts.default_search_options(50000)
   var q_results = []
   for (qname, qtext) in queries
+    mode = if qname == "en_multi_justified_faith": Fts.MatchAnd else: Fts.MatchOr
     t_cnt = clock.now
-    all_hits = try Fts.search(db, f_idx, qtext, opts_count).map_error(fn(e) Fts.to_text(e) end)
+    all_hits = try Fts.search_v2(db, f_idx, qtext, opts_count, mode).map_error(fn(e) Fts.to_text(e) end)
     count_ms = elapsed_ms(clock, t_cnt)
 
     t5 = clock.now
     var top_n = 0
     for _ in 0..5
-      h20 = try Fts.search(db, f_idx, qtext, opts_top20).map_error(fn(e) Fts.to_text(e) end)
+      h20 = try Fts.search_v2(db, f_idx, qtext, opts_top20, mode).map_error(fn(e) Fts.to_text(e) end)
       top_n = h20.size
     end
     top20_5x_ms = elapsed_ms(clock, t5)
@@ -544,10 +581,11 @@ fn run_fts_bench(console: Console, files: Files, clock: Clock, max_docs: Int) : 
 
   Ok(
     Json.Object({
-      "indexed_docs": Json.int(indexed_n),
-      "stopped_early": Json.Boolean(stopped_early),
+      "indexed_docs": Json.int(fst.doc_count),
+      "stopped_early": Json.Boolean(false),
       "total_index_ms": Json.int(total_fts_ms),
       "file_bytes": Json.int(fts_size),
+      "page_count": Json.int(committed.total_pages),
       "total_tokens": Json.int(fst.total_tokens),
       "checkpoints": Json.Array(checkpoints),
       "queries": Json.Array(q_results)
@@ -558,9 +596,9 @@ end
 fn main(args: Args, console: Console, files: Files, clock: Clock) : Int
   max_docs = case args.list.first
     Some(s):
-      n = s.to_int or 5000
-      if n > 0: n else: 5000
-    None: 5000
+      n = s.to_int or 100000
+      if n > 0: n else: 100000
+    None: 100000
   end
   kv_res = case run_kv_bench(console, files, clock)
     Ok(j): j
