@@ -1,0 +1,6 @@
+[package]
+name = "reformed-bible-pack"
+version = "0.1.0"
+
+[dependencies]
+modb = { path = "/home/exedev/code/modb" }

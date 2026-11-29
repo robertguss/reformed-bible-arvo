@@ -1,0 +1,137 @@
+apiVersion: v3.2.0
+kind: DataContract
+id: urn:datakeel:verse_structure
+name: verse_structure
+version: 1.0.0
+status: active
+description:
+  purpose: Inferred by datakeel from dist/parquet/verse_structure.parquet (31102 rows).
+schema:
+- name: verse_structure
+  physicalName: verse_structure
+  properties:
+  - name: verse_key
+    logicalType: string
+    physicalType: text
+    required: true
+    unique: true
+    relationships:
+    - type: foreignKey
+      to: canonical_verses.verse_key
+  - name: book
+    logicalType: string
+    physicalType: text
+    required: true
+  - name: book_num
+    logicalType: integer
+    physicalType: bigint
+    required: true
+    logicalTypeOptions:
+      minimum: 1.0
+      maximum: 66.0
+  - name: testament
+    logicalType: string
+    physicalType: text
+    required: true
+  - name: chapter
+    logicalType: integer
+    physicalType: bigint
+    required: true
+    logicalTypeOptions:
+      minimum: 1.0
+      maximum: 150.0
+  - name: verse
+    logicalType: integer
+    physicalType: bigint
+    required: true
+    logicalTypeOptions:
+      minimum: 1.0
+      maximum: 176.0
+  - name: canonical_ord
+    logicalType: integer
+    physicalType: bigint
+    required: true
+    unique: true
+    logicalTypeOptions:
+      minimum: 1.0
+      maximum: 31102.0
+  - name: word_count_orig
+    logicalType: integer
+    physicalType: bigint
+    required: true
+    logicalTypeOptions:
+      minimum: 2.0
+      maximum: 58.0
+  - name: tr_diff_count
+    logicalType: integer
+    physicalType: bigint
+    required: true
+    logicalTypeOptions:
+      minimum: 0.0
+      maximum: 35.0
+  - name: has_tr_note
+    logicalType: boolean
+    physicalType: boolean
+    required: true
+  - name: xref_out
+    logicalType: integer
+    physicalType: bigint
+    required: true
+    logicalTypeOptions:
+      minimum: 0.0
+      maximum: 96.0
+  - name: xref_in
+    logicalType: integer
+    physicalType: bigint
+    required: true
+    logicalTypeOptions:
+      minimum: 0.0
+      maximum: 174.0
+  - name: xref_total
+    logicalType: integer
+    physicalType: bigint
+    required: true
+    logicalTypeOptions:
+      minimum: 0.0
+      maximum: 238.0
+  - name: xref_votes
+    logicalType: integer
+    physicalType: bigint
+    required: true
+    logicalTypeOptions:
+      minimum: 0.0
+      maximum: 13323.0
+  - name: xref_cross_testament
+    logicalType: integer
+    physicalType: bigint
+    required: true
+    logicalTypeOptions:
+      minimum: 0.0
+      maximum: 53.0
+  - name: xref_centrality_rank
+    logicalType: integer
+    physicalType: bigint
+    required: true
+    logicalTypeOptions:
+      minimum: 1.0
+      maximum: 30289.0
+  - name: confession_count
+    logicalType: integer
+    physicalType: bigint
+    required: true
+    logicalTypeOptions:
+      minimum: 0.0
+      maximum: 40.0
+  - name: commentary_start_count
+    logicalType: integer
+    physicalType: bigint
+    required: true
+    logicalTypeOptions:
+      minimum: 0.0
+      maximum: 9.0
+  quality:
+  - type: library
+    metric: rowCount
+    description: Row count bounds check
+    mustBeGreaterThanOrEqualTo: 31102.0
+    mustBeLessThanOrEqualTo: 31102.0

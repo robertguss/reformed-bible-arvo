@@ -1,0 +1,97 @@
+apiVersion: v3.2.0
+kind: DataContract
+id: urn:datakeel:concordance_strongs_summary
+name: concordance_strongs_summary
+version: 1.0.0
+status: active
+description:
+  purpose: Inferred by datakeel from dist/parquet/concordance_strongs_summary.parquet (17000 rows).
+schema:
+- name: concordance_strongs_summary
+  physicalName: concordance_strongs_summary
+  properties:
+  - name: component_strongs
+    logicalType: string
+    physicalType: text
+    required: true
+    unique: true
+  - name: total_occurrences
+    logicalType: integer
+    physicalType: bigint
+    required: true
+    logicalTypeOptions:
+      minimum: 1.0
+      maximum: 19835.0
+  - name: ot_occurrences
+    logicalType: integer
+    physicalType: bigint
+    required: true
+    logicalTypeOptions:
+      minimum: 0.0
+      maximum: 10946.0
+  - name: nt_occurrences
+    logicalType: integer
+    physicalType: bigint
+    required: true
+    logicalTypeOptions:
+      minimum: 0.0
+      maximum: 19835.0
+  - name: distinct_verses
+    logicalType: integer
+    physicalType: bigint
+    required: true
+    logicalTypeOptions:
+      minimum: 1.0
+      maximum: 6976.0
+  - name: distinct_books
+    logicalType: integer
+    physicalType: bigint
+    required: true
+    logicalTypeOptions:
+      minimum: 1.0
+      maximum: 39.0
+  - name: crasis_occurrences
+    logicalType: integer
+    physicalType: bigint
+    required: true
+    logicalTypeOptions:
+      minimum: 0.0
+      maximum: 145.0
+  - name: lexicon_step_strongs
+    logicalType: string
+    physicalType: text
+    required: true
+    relationships:
+    - type: foreignKey
+      to: lexicon.step_strongs
+  - name: lang
+    logicalType: string
+    physicalType: text
+    required: true
+  - name: lemma
+    logicalType: string
+    physicalType: text
+    required: true
+  - name: gloss
+    logicalType: string
+    physicalType: text
+    required: true
+  - name: first_book_num
+    logicalType: integer
+    physicalType: bigint
+    required: true
+    logicalTypeOptions:
+      minimum: 1.0
+      maximum: 66.0
+  - name: last_book_num
+    logicalType: integer
+    physicalType: bigint
+    required: true
+    logicalTypeOptions:
+      minimum: 1.0
+      maximum: 66.0
+  quality:
+  - type: library
+    metric: rowCount
+    description: Row count bounds check
+    mustBeGreaterThanOrEqualTo: 17000.0

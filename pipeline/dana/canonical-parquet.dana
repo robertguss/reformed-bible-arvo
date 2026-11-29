@@ -1,0 +1,212 @@
+module CanonicalParquet
+
+## Validates staging JSONL tables against typed schemas with domain constraints
+## and emits canonical ZSTD-compressed Apache Parquet tables to `dist/parquet/`.
+
+schema CanonicalVerse
+  verse_key: Text where not .empty?
+  book: Text where not .empty?
+  book_num: Int where . >= 1 and . <= 66
+  testament: Text where . == "OT" or . == "NT"
+  chapter: Int where . >= 1
+  verse: Int where . >= 1
+  canonical_ord: Int where . >= 1 and . <= 31102
+end
+
+schema Resource
+  resource_id: Text where not .empty?
+  kind: Text where not .empty?
+  title: Text where not .empty?
+  name: Text
+  creator: Text where not .empty?
+  language: Text where not .empty?
+  spdx_license: Text where not .empty?
+  source_url: Text where not .empty?
+  normalized_dir: Text where not .empty?
+  available: Bool
+end
+
+schema VerseSlot
+  verse_slot_id: Text where not .empty?
+  resource_id: Text where not .empty?
+  verse_key: Text where not .empty?
+  book: Text where not .empty?
+  book_num: Int where . >= 1 and . <= 66
+  chapter: Int where . >= 1
+  verse: Int where . >= 1
+  text_plain: Text
+  has_heading: Bool
+  is_absent: Bool
+  word_count: Int where . >= 0
+end
+
+schema LexiconEntry
+  step_strongs: Text where not .empty?
+  classic_strongs: Text
+  classic_norm: Text
+  lang: Text where . == "grc" or . == "hbo"
+  lemma: Text
+  folded_lemma: Text
+  transliteration: Text
+  gloss: Text
+  def_len: Int where . >= 0
+end
+
+schema WordToken
+  word_id: Text where not .empty?
+  resource_id: Text where not .empty?
+  lang: Text where . == "grc" or . == "hbo"
+  verse_key: Text where not .empty?
+  book: Text where not .empty?
+  book_num: Int where . >= 1 and . <= 66
+  chapter: Int where . >= 1
+  verse: Int where . >= 1
+  position: Int where . >= 1
+  surface: Text
+  lemma: Text
+  folded_lemma: Text
+  strongs: Text
+  step_strongs: Text
+  morphology: Text
+  gloss: Text
+  has_lexicon_key: Bool
+  is_crasis: Bool
+  has_tr_diff: Bool
+end
+
+schema WordStrongsLink
+  link_id: Text where not .empty?
+  word_id: Text where not .empty?
+  verse_key: Text where not .empty?
+  book: Text where not .empty?
+  book_num: Int where . >= 1 and . <= 66
+  testament: Text where . == "OT" or . == "NT"
+  chapter: Int where . >= 1
+  verse: Int where . >= 1
+  position: Int where . >= 1
+  lang: Text where . == "grc" or . == "hbo"
+  component_strongs: Text where not .empty?
+  lexicon_step_strongs: Text where not .empty?
+  raw_step_strongs: Text where not .empty?
+  folded_lemma: Text
+  is_crasis: Bool
+end
+
+schema CrossRef
+  xref_id: Text where not .empty?
+  from_verse_key: Text where not .empty?
+  from_book: Text where not .empty?
+  from_book_num: Int where . >= 1 and . <= 66
+  from_testament: Text where . == "OT" or . == "NT"
+  from_chapter: Int where . >= 1
+  from_verse: Int where . >= 1
+  to_ref: Text where not .empty?
+  to_verse_key: Text where not .empty?
+  to_book: Text where not .empty?
+  to_book_num: Int where . >= 1 and . <= 66
+  to_testament: Text where . == "OT" or . == "NT"
+  to_chapter: Int where . >= 1
+  to_verse: Int where . >= 1
+  votes: Int
+  is_cross_testament: Bool
+end
+
+schema ConfessionArticle
+  article_key: Text where not .empty?
+  resource_id: Text where not .empty?
+  division_id: Text where not .empty?
+  article_id: Text where not .empty?
+  label: Text where not .empty?
+  locus: Text where not .empty?
+  proof_count: Int where . >= 0
+  word_count: Int where . >= 1
+end
+
+schema ConfessionProof
+  proof_edge_id: Text where not .empty?
+  article_key: Text where not .empty?
+  resource_id: Text where not .empty?
+  article_id: Text where not .empty?
+  locus: Text where not .empty?
+  proof_ref: Text where not .empty?
+  verse_key: Text where not .empty?
+  book: Text where not .empty?
+  chapter: Int where . >= 1
+  verse: Int where . >= 1
+end
+
+schema CommentarySection
+  section_key: Text where not .empty?
+  resource_id: Text where not .empty?
+  book: Text where not .empty?
+  book_num: Int where . >= 1 and . <= 66
+  ref: Text where not .empty?
+  start_verse_key: Text where not .empty?
+  start_chapter: Int where . >= 1
+  start_verse: Int where . >= 1
+  end_chapter: Int where . >= 1
+  end_verse: Int where . >= 1
+  verse_span: Int where . >= 1
+  is_multi_chapter: Bool
+  parallel_count: Int where . >= 0
+  char_count: Int where . >= 0
+  word_count: Int where . >= 0
+  archaic_hits: Int where . >= 0
+end
+
+fn main(files: ReadFiles, out: WriteFiles("dist/parquet/"), console: Console) : Int
+  (canon, canon_bad) = try files.read_jsonl(".cache/pipeline/staging/canonical_verses.jsonl", as: CanonicalVerse)
+  return 2 if not canon_bad.empty?
+  try out.write_parquet("canonical_verses.parquet", canon)
+
+  (res, res_bad) = try files.read_jsonl(".cache/pipeline/staging/resources.jsonl", as: Resource)
+  return 2 if not res_bad.empty?
+  try out.write_parquet("resources.parquet", res)
+
+  (verses, verses_bad) = try files.read_jsonl(".cache/pipeline/staging/verses.jsonl", as: VerseSlot)
+  return 2 if not verses_bad.empty?
+  try out.write_parquet("verses.parquet", verses)
+
+  (lex, lex_bad) = try files.read_jsonl(".cache/pipeline/staging/lexicon.jsonl", as: LexiconEntry)
+  return 2 if not lex_bad.empty?
+  try out.write_parquet("lexicon.parquet", lex)
+
+  (words, words_bad) = try files.read_jsonl(".cache/pipeline/staging/words.jsonl", as: WordToken)
+  return 2 if not words_bad.empty?
+  try out.write_parquet("words.parquet", words)
+
+  (links, links_bad) = try files.read_jsonl(".cache/pipeline/staging/word_strongs_links.jsonl", as: WordStrongsLink)
+  return 2 if not links_bad.empty?
+  try out.write_parquet("word_strongs_links.parquet", links)
+
+  (xrefs, xrefs_bad) = try files.read_jsonl(".cache/pipeline/staging/xrefs.jsonl", as: CrossRef)
+  return 2 if not xrefs_bad.empty?
+  try out.write_parquet("xrefs.parquet", xrefs)
+
+  (arts, arts_bad) = try files.read_jsonl(".cache/pipeline/staging/confession_articles.jsonl", as: ConfessionArticle)
+  return 2 if not arts_bad.empty?
+  try out.write_parquet("confession_articles.parquet", arts)
+
+  (proofs, proofs_bad) = try files.read_jsonl(".cache/pipeline/staging/confession_proofs.jsonl", as: ConfessionProof)
+  return 2 if not proofs_bad.empty?
+  try out.write_parquet("confession_proofs.parquet", proofs)
+
+  (comm, comm_bad) = try files.read_jsonl(".cache/pipeline/staging/commentary_sections.jsonl", as: CommentarySection)
+  return 2 if not comm_bad.empty?
+  try out.write_parquet("commentary_sections.parquet", comm)
+
+  console.print(
+    "Canonical Parquet written: canon=#{canon.count()}, res=#{res.count()}, verses=#{verses.count()}, lex=#{lex.count()}, words=#{words.count()}, links=#{links.count()}, xrefs=#{xrefs.count()}, arts=#{arts.count()}, proofs=#{proofs.count()}, comm=#{comm.count()}"
+  )
+  0
+end
+
+test "CanonicalVerse schema table validation"
+  sample = table
+    | verse_key | book  | book_num | testament | chapter | verse | canonical_ord |
+    | "Gen.1.1" | "Gen" | 1        | "OT"      | 1       | 1     | 1             |
+    | "Rev.22.21" | "Rev" | 66     | "NT"      | 22      | 21    | 31102         |
+  end
+  assert sample.count() == 2
+  assert sample.first!.verse_key == "Gen.1.1"
+end

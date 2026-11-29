@@ -1,0 +1,166 @@
+module VerseStructure
+
+## Builds the unified 31,102-row canonical verse fact table joining original-language
+## word counts, SBLGNT/TR textual notes, cross-reference stats, confession citations,
+## and commentary start coverage.
+
+schema CanonicalVerse
+  verse_key: Text where not .empty?
+  book: Text where not .empty?
+  book_num: Int where . >= 1 and . <= 66
+  testament: Text where . == "OT" or . == "NT"
+  chapter: Int where . >= 1
+  verse: Int where . >= 1
+  canonical_ord: Int where . >= 1 and . <= 31102
+end
+
+schema WordSlim
+  verse_key: Text where not .empty?
+  has_tr_diff: Bool
+end
+
+schema XrefStatSlim
+  verse_key: Text where not .empty?
+  out_degree: Int
+  in_degree: Int
+  total_degree: Int
+  weighted_total_votes: Int
+  cross_testament_links: Int
+  centrality_rank: Int
+end
+
+schema ConfessionProofSlim
+  verse_key: Text where not .empty?
+end
+
+schema CommentarySlim
+  start_verse_key: Text where not .empty?
+end
+
+## Assemble 1:1 structural metrics for every canonical KJV verse.
+fn build_verse_structure(
+  canonical: Table(CanonicalVerse),
+  words: Table(WordSlim),
+  xref_stats: Table(XrefStatSlim),
+  proofs: Table(ConfessionProofSlim),
+  commentaries: Table(CommentarySlim)
+)
+  w_agg = words
+    |> group_by(.verse_key)
+    |> summarize(
+      word_count_orig: count(),
+      tr_diff_count: count_if(.has_tr_diff)
+    )
+
+  p_agg = proofs
+    |> group_by(.verse_key)
+    |> summarize(confession_count: count())
+
+  c_agg = commentaries
+    |> group_by(.start_verse_key)
+    |> summarize(commentary_start_count: count())
+
+  x_slim = xref_stats |> select(
+    .verse_key,
+    .out_degree,
+    .in_degree,
+    .total_degree,
+    .weighted_total_votes,
+    .cross_testament_links,
+    .centrality_rank
+  )
+
+  canonical
+    |> left_join_one(w_agg, on: .verse_key)
+    |> left_join_one(x_slim, on: .verse_key)
+    |> left_join_one(p_agg, on: .verse_key)
+    |> left_join_one(c_agg, on: left.verse_key == right.start_verse_key)
+    |> derive(
+      w_cnt: .word_count_orig ?? 0,
+      tr_cnt: .tr_diff_count ?? 0,
+      x_out: .out_degree ?? 0,
+      x_in: .in_degree ?? 0,
+      x_tot: .total_degree ?? 0,
+      x_votes: .weighted_total_votes ?? 0,
+      x_cross: .cross_testament_links ?? 0,
+      x_rank: .centrality_rank ?? 31102,
+      conf_cnt: .confession_count ?? 0,
+      comm_cnt: .commentary_start_count ?? 0
+    )
+    |> derive(has_tr: .tr_cnt > 0)
+    |> select(
+      .verse_key,
+      .book,
+      .book_num,
+      .testament,
+      .chapter,
+      .verse,
+      .canonical_ord,
+      word_count_orig: .w_cnt,
+      tr_diff_count: .tr_cnt,
+      has_tr_note: .has_tr,
+      xref_out: .x_out,
+      xref_in: .x_in,
+      xref_total: .x_tot,
+      xref_votes: .x_votes,
+      xref_cross_testament: .x_cross,
+      xref_centrality_rank: .x_rank,
+      confession_count: .conf_cnt,
+      commentary_start_count: .comm_cnt
+    )
+    |> sort_by(.canonical_ord)
+end
+
+fn main(
+  files: ReadFiles,
+  out_parq: WriteFiles("dist/parquet/"),
+  out_json: WriteFiles(".cache/pipeline/derived/"),
+  console: Console
+) : Int
+  canonical = try files.read_parquet("dist/parquet/canonical_verses.parquet", as: CanonicalVerse)
+  words = try files.read_parquet("dist/parquet/words.parquet", as: WordSlim)
+  xref_stats = try files.read_parquet("dist/parquet/xref_verse_stats.parquet", as: XrefStatSlim)
+  proofs = try files.read_parquet("dist/parquet/confession_proofs.parquet", as: ConfessionProofSlim)
+  comm = try files.read_parquet("dist/parquet/commentary_sections.parquet", as: CommentarySlim)
+
+  vs = build_verse_structure(canonical, words, xref_stats, proofs, comm)
+  try out_parq.write_parquet("verse_structure.parquet", vs)
+  try out_json.write_jsonl("verse_structure.jsonl", vs)
+
+  tr_verses = (vs |> where(.has_tr_note)).count()
+  conf_verses = (vs |> where(.confession_count > 0)).count()
+  console.print(
+    "Verse structure written: verses=#{vs.count()}, with_tr_diff=#{tr_verses}, with_confessions=#{conf_verses}"
+  )
+  0
+end
+
+test "build_verse_structure preserves 1:1 canonical verse cardinality"
+  cv = table
+    | verse_key | book  | book_num | testament | chapter | verse | canonical_ord |
+    | "Rom.8.28" | "Rom" | 45      | "NT"      | 8       | 28    | 1             |
+    | "Gen.1.1" | "Gen" | 1        | "OT"      | 1       | 1     | 2             |
+  end
+  w = table
+    | verse_key | has_tr_diff |
+    | "Rom.8.28" | true       |
+  end
+  xs = table
+    | verse_key | out_degree | in_degree | total_degree | weighted_total_votes | cross_testament_links | centrality_rank |
+    | "Rom.8.28" | 5         | 4         | 9            | 120                  | 2                     | 1               |
+  end
+  pr = table
+    | verse_key |
+    | "Rom.8.28" |
+    | "Rom.8.28" |
+  end
+  cm = table
+    | start_verse_key |
+    | "Gen.1.1"       |
+  end
+  out = build_verse_structure(cv, w, xs, pr, cm)
+  assert out.count() == 2
+  assert out.first!.verse_key == "Rom.8.28"
+  assert out.first!.has_tr_note == true
+  assert out.first!.confession_count == 2
+end

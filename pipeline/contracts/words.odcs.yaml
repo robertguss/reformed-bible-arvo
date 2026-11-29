@@ -1,0 +1,113 @@
+apiVersion: v3.2.0
+kind: DataContract
+id: urn:datakeel:words
+name: words
+version: 1.0.0
+status: active
+description:
+  purpose: Inferred by datakeel from dist/parquet/words.parquet (443636 rows).
+schema:
+- name: words
+  physicalName: words
+  properties:
+  - name: word_id
+    logicalType: string
+    physicalType: text
+    required: true
+    unique: true
+    primaryKey: true
+  - name: resource_id
+    logicalType: string
+    physicalType: text
+    required: true
+    relationships:
+    - type: foreignKey
+      to: resources.resource_id
+  - name: lang
+    logicalType: string
+    physicalType: text
+    required: true
+  - name: verse_key
+    logicalType: string
+    physicalType: text
+    required: true
+    relationships:
+    - type: foreignKey
+      to: canonical_verses.verse_key
+  - name: book
+    logicalType: string
+    physicalType: text
+    required: true
+  - name: book_num
+    logicalType: integer
+    physicalType: bigint
+    required: true
+    logicalTypeOptions:
+      minimum: 1.0
+      maximum: 66.0
+  - name: chapter
+    logicalType: integer
+    physicalType: bigint
+    required: true
+    logicalTypeOptions:
+      minimum: 1.0
+      maximum: 150.0
+  - name: verse
+    logicalType: integer
+    physicalType: bigint
+    required: true
+    logicalTypeOptions:
+      minimum: 1.0
+      maximum: 176.0
+  - name: position
+    logicalType: integer
+    physicalType: bigint
+    required: true
+    logicalTypeOptions:
+      minimum: 1.0
+      maximum: 58.0
+  - name: surface
+    logicalType: string
+    physicalType: text
+    required: true
+  - name: lemma
+    logicalType: string
+    physicalType: text
+    required: true
+  - name: folded_lemma
+    logicalType: string
+    physicalType: text
+    required: true
+  - name: strongs
+    logicalType: string
+    physicalType: text
+    required: true
+  - name: step_strongs
+    logicalType: string
+    physicalType: text
+    required: true
+  - name: morphology
+    logicalType: string
+    physicalType: text
+    required: true
+  - name: gloss
+    logicalType: string
+    physicalType: text
+    required: true
+  - name: has_lexicon_key
+    logicalType: boolean
+    physicalType: boolean
+    required: true
+  - name: is_crasis
+    logicalType: boolean
+    physicalType: boolean
+    required: true
+  - name: has_tr_diff
+    logicalType: boolean
+    physicalType: boolean
+    required: true
+  quality:
+  - type: library
+    metric: rowCount
+    description: Row count bounds check
+    mustBeGreaterThanOrEqualTo: 443636.0

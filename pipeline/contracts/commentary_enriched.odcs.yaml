@@ -1,0 +1,133 @@
+apiVersion: v3.2.0
+kind: DataContract
+id: urn:datakeel:commentary_enriched
+name: commentary_enriched
+version: 1.0.0
+status: active
+description:
+  purpose: Inferred by datakeel from dist/parquet/commentary_enriched.parquet (123989 rows).
+schema:
+- name: commentary_enriched
+  physicalName: commentary_enriched
+  properties:
+  - name: section_key
+    logicalType: string
+    physicalType: text
+    required: true
+    unique: true
+  - name: resource_id
+    logicalType: string
+    physicalType: text
+    required: true
+    relationships:
+    - type: foreignKey
+      to: resources.resource_id
+  - name: book
+    logicalType: string
+    physicalType: text
+    required: true
+  - name: book_num
+    logicalType: integer
+    physicalType: bigint
+    required: true
+    logicalTypeOptions:
+      minimum: 1.0
+      maximum: 66.0
+  - name: ref
+    logicalType: string
+    physicalType: text
+    required: true
+  - name: start_verse_key
+    logicalType: string
+    physicalType: text
+    required: true
+    relationships:
+    - type: foreignKey
+      to: canonical_verses.verse_key
+  - name: start_chapter
+    logicalType: integer
+    physicalType: bigint
+    required: true
+    logicalTypeOptions:
+      minimum: 1.0
+      maximum: 150.0
+  - name: start_verse
+    logicalType: integer
+    physicalType: bigint
+    required: true
+    logicalTypeOptions:
+      minimum: 1.0
+      maximum: 176.0
+  - name: end_chapter
+    logicalType: integer
+    physicalType: bigint
+    required: true
+    logicalTypeOptions:
+      minimum: 1.0
+      maximum: 150.0
+  - name: end_verse
+    logicalType: integer
+    physicalType: bigint
+    required: true
+    logicalTypeOptions:
+      minimum: 1.0
+      maximum: 176.0
+  - name: verse_span
+    logicalType: integer
+    physicalType: bigint
+    required: true
+    logicalTypeOptions:
+      minimum: 1.0
+      maximum: 80.0
+  - name: is_multi_chapter
+    logicalType: boolean
+    physicalType: boolean
+    required: true
+  - name: parallel_count
+    logicalType: integer
+    physicalType: bigint
+    required: true
+    logicalTypeOptions:
+      minimum: 0.0
+      maximum: 4.0
+  - name: char_count
+    logicalType: integer
+    physicalType: bigint
+    required: true
+    logicalTypeOptions:
+      minimum: 9.0
+      maximum: 598543.0
+  - name: word_count
+    logicalType: integer
+    physicalType: bigint
+    required: true
+    logicalTypeOptions:
+      minimum: 1.0
+      maximum: 111279.0
+  - name: archaic_hits
+    logicalType: integer
+    physicalType: bigint
+    required: true
+    logicalTypeOptions:
+      minimum: 0.0
+      maximum: 2059.0
+  - name: archaic_density_pct
+    logicalType: number
+    physicalType: double precision
+    required: true
+    logicalTypeOptions:
+      minimum: 0.0
+      maximum: 55.556
+  - name: needs_modernization
+    logicalType: boolean
+    physicalType: boolean
+    required: true
+  - name: has_parallels
+    logicalType: boolean
+    physicalType: boolean
+    required: true
+  quality:
+  - type: library
+    metric: rowCount
+    description: Row count bounds check
+    mustBeGreaterThanOrEqualTo: 123989.0

@@ -1,0 +1,60 @@
+apiVersion: v3.2.0
+kind: DataContract
+id: urn:datakeel:canonical_verses
+name: canonical_verses
+version: 1.0.0
+status: active
+description:
+  purpose: Inferred by datakeel from dist/parquet/canonical_verses.parquet (31102 rows).
+schema:
+- name: canonical_verses
+  physicalName: canonical_verses
+  properties:
+  - name: verse_key
+    logicalType: string
+    physicalType: text
+    required: true
+    unique: true
+  - name: book
+    logicalType: string
+    physicalType: text
+    required: true
+  - name: book_num
+    logicalType: integer
+    physicalType: bigint
+    required: true
+    logicalTypeOptions:
+      minimum: 1.0
+      maximum: 66.0
+  - name: testament
+    logicalType: string
+    physicalType: text
+    required: true
+  - name: chapter
+    logicalType: integer
+    physicalType: bigint
+    required: true
+    logicalTypeOptions:
+      minimum: 1.0
+      maximum: 150.0
+  - name: verse
+    logicalType: integer
+    physicalType: bigint
+    required: true
+    logicalTypeOptions:
+      minimum: 1.0
+      maximum: 176.0
+  - name: canonical_ord
+    logicalType: integer
+    physicalType: bigint
+    required: true
+    unique: true
+    logicalTypeOptions:
+      minimum: 1.0
+      maximum: 31102.0
+  quality:
+  - type: library
+    metric: rowCount
+    description: Row count bounds check
+    mustBeGreaterThanOrEqualTo: 31102.0
+    mustBeLessThanOrEqualTo: 31102.0

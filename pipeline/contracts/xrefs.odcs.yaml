@@ -1,0 +1,110 @@
+apiVersion: v3.2.0
+kind: DataContract
+id: urn:datakeel:xrefs
+name: xrefs
+version: 1.0.0
+status: active
+description:
+  purpose: Inferred by datakeel from dist/parquet/xrefs.parquet (341355 rows).
+schema:
+- name: xrefs
+  physicalName: xrefs
+  properties:
+  - name: xref_id
+    logicalType: string
+    physicalType: text
+    required: true
+    unique: true
+    primaryKey: true
+  - name: from_verse_key
+    logicalType: string
+    physicalType: text
+    required: true
+    relationships:
+    - type: foreignKey
+      to: canonical_verses.verse_key
+  - name: from_book
+    logicalType: string
+    physicalType: text
+    required: true
+  - name: from_book_num
+    logicalType: integer
+    physicalType: bigint
+    required: true
+    logicalTypeOptions:
+      minimum: 1.0
+      maximum: 66.0
+  - name: from_testament
+    logicalType: string
+    physicalType: text
+    required: true
+  - name: from_chapter
+    logicalType: integer
+    physicalType: bigint
+    required: true
+    logicalTypeOptions:
+      minimum: 1.0
+      maximum: 150.0
+  - name: from_verse
+    logicalType: integer
+    physicalType: bigint
+    required: true
+    logicalTypeOptions:
+      minimum: 1.0
+      maximum: 176.0
+  - name: to_ref
+    logicalType: string
+    physicalType: text
+    required: true
+  - name: to_verse_key
+    logicalType: string
+    physicalType: text
+    required: true
+    relationships:
+    - type: foreignKey
+      to: canonical_verses.verse_key
+  - name: to_book
+    logicalType: string
+    physicalType: text
+    required: true
+  - name: to_book_num
+    logicalType: integer
+    physicalType: bigint
+    required: true
+    logicalTypeOptions:
+      minimum: 1.0
+      maximum: 66.0
+  - name: to_testament
+    logicalType: string
+    physicalType: text
+    required: true
+  - name: to_chapter
+    logicalType: integer
+    physicalType: bigint
+    required: true
+    logicalTypeOptions:
+      minimum: 1.0
+      maximum: 150.0
+  - name: to_verse
+    logicalType: integer
+    physicalType: bigint
+    required: true
+    logicalTypeOptions:
+      minimum: 1.0
+      maximum: 176.0
+  - name: votes
+    logicalType: integer
+    physicalType: bigint
+    required: true
+    logicalTypeOptions:
+      minimum: 1.0
+      maximum: 1317.0
+  - name: is_cross_testament
+    logicalType: boolean
+    physicalType: boolean
+    required: true
+  quality:
+  - type: library
+    metric: rowCount
+    description: Row count bounds check
+    mustBeGreaterThanOrEqualTo: 341355.0

@@ -1,0 +1,138 @@
+module Concordance
+
+## Computes vectorized Greek & Hebrew Strong's and Unicode-folded lemma concordance
+## summary tables joined against STEPBible lexicon glosses/lemmas.
+
+schema WordStrongsLink
+  link_id: Text where not .empty?
+  word_id: Text where not .empty?
+  verse_key: Text where not .empty?
+  book: Text where not .empty?
+  book_num: Int where . >= 1 and . <= 66
+  testament: Text where . == "OT" or . == "NT"
+  chapter: Int where . >= 1
+  verse: Int where . >= 1
+  position: Int where . >= 1
+  lang: Text where . == "grc" or . == "hbo"
+  component_strongs: Text where not .empty?
+  lexicon_step_strongs: Text where not .empty?
+  raw_step_strongs: Text where not .empty?
+  folded_lemma: Text
+  is_crasis: Bool
+end
+
+schema LexiconSlim
+  step_strongs: Text where not .empty?
+  lemma: Text
+  gloss: Text
+end
+
+## Aggregate component Strong's occurrences with lexicon metadata and OT/NT spread.
+fn summarize_strongs(links: Table(WordStrongsLink), lex: Table(LexiconSlim))
+  lex_slim = lex |> select(.step_strongs, .lemma, .gloss)
+  links
+    |> left_join_many_to_one(lex_slim, on: left.lexicon_step_strongs == right.step_strongs)
+    |> derive(lex_lemma_in: .lemma ?? "", lex_gloss_in: .gloss ?? "")
+    |> group_by(.component_strongs)
+    |> summarize(
+      total_occurrences: count(),
+      ot_occurrences: count_if(.testament == "OT"),
+      nt_occurrences: count_if(.testament == "NT"),
+      distinct_verses: count_distinct(.verse_key),
+      distinct_books: count_distinct(.book),
+      crasis_occurrences: count_if(.is_crasis),
+      lex_step_raw: first(.lexicon_step_strongs),
+      lang_raw: first(.lang),
+      lemma_raw: first(.lex_lemma_in),
+      gloss_raw: first(.lex_gloss_in),
+      first_book_raw: min(.book_num),
+      last_book_raw: max(.book_num)
+    )
+    |> derive(
+      lexicon_step_strongs: .lex_step_raw ?? "",
+      lang: .lang_raw ?? "",
+      lemma: .lemma_raw ?? "",
+      gloss: .gloss_raw ?? "",
+      first_book_num: .first_book_raw ?? 0,
+      last_book_num: .last_book_raw ?? 0
+    )
+    |> drop(.lex_step_raw, .lang_raw, .lemma_raw, .gloss_raw, .first_book_raw, .last_book_raw)
+    |> sort_desc(.total_occurrences)
+end
+
+## Aggregate Unicode-folded Greek/Hebrew lemmas across all original-language words.
+fn summarize_lemmas(links: Table(WordStrongsLink))
+  links
+    |> where(not .folded_lemma.empty?)
+    |> group_by(.folded_lemma, .lang)
+    |> summarize(
+      total_occurrences: count(),
+      distinct_verses: count_distinct(.verse_key),
+      distinct_books: count_distinct(.book),
+      first_strongs_raw: min(.component_strongs)
+    )
+    |> derive(first_strongs: .first_strongs_raw ?? "")
+    |> drop(.first_strongs_raw)
+    |> sort_desc(.total_occurrences)
+end
+
+## Aggregate Strong's occurrences per canonical Bible book for distribution histograms.
+fn summarize_by_book(links: Table(WordStrongsLink))
+  links
+    |> group_by(.component_strongs, .book, .book_num)
+    |> summarize(
+      occurrences: count(),
+      distinct_verses: count_distinct(.verse_key)
+    )
+    |> sort_by(.component_strongs, .book_num)
+end
+
+fn main(
+  files: ReadFiles,
+  out_parq: WriteFiles("dist/parquet/"),
+  out_json: WriteFiles(".cache/pipeline/derived/"),
+  console: Console
+) : Int
+  links = try files.read_parquet("dist/parquet/word_strongs_links.parquet", as: WordStrongsLink)
+  lex = try files.read_parquet("dist/parquet/lexicon.parquet", as: LexiconSlim)
+
+  strongs_sum = summarize_strongs(links, lex)
+  lemma_sum = summarize_lemmas(links)
+  by_book = summarize_by_book(links)
+
+  try out_parq.write_parquet("concordance_strongs_summary.parquet", strongs_sum)
+  try out_parq.write_parquet("concordance_lemma_summary.parquet", lemma_sum)
+  try out_parq.write_parquet("concordance_by_book.parquet", by_book)
+
+  try out_json.write_jsonl("concordance_strongs_summary.jsonl", strongs_sum)
+  try out_json.write_jsonl("concordance_lemma_summary.jsonl", lemma_sum)
+  try out_json.write_jsonl("concordance_by_book.jsonl", by_book)
+
+  console.print(
+    "Concordance summary written: strongs=#{strongs_sum.count()}, lemmas=#{lemma_sum.count()}, book_buckets=#{by_book.count()}"
+  )
+  0
+end
+
+test "summarize_strongs counts crasis components and distinct verses accurately"
+  sample_links = table
+    | link_id | word_id | verse_key | book   | book_num | testament | chapter | verse | position | lang  | component_strongs | lexicon_step_strongs | raw_step_strongs | folded_lemma | is_crasis |
+    | "1"     | "w1"    | "John.1.1" | "John" | 43      | "NT"      | 1       | 1     | 1        | "grc" | "G2532"           | "G2532G"             | "G2532G"         | "και"        | false     |
+    | "2"     | "w2"    | "John.1.2" | "John" | 43      | "NT"      | 1       | 2     | 1        | "grc" | "G2532"           | "G2532G"             | "G2532+G1565"    | "κακεινοσ"   | true      |
+    | "3"     | "w2"    | "John.1.2" | "John" | 43      | "NT"      | 1       | 2     | 1        | "grc" | "G1565"           | "G1565G"             | "G2532+G1565"    | "κακεινοσ"   | true      |
+  end
+  sample_lex = table
+    | step_strongs | lemma     | gloss |
+    | "G2532G"     | "καί"     | "and" |
+    | "G1565G"     | "ἐκεῖνος" | "that"|
+  end
+  res = summarize_strongs(sample_links, sample_lex)
+  top = res.first!
+  assert top.component_strongs == "G2532"
+  assert top.total_occurrences == 2
+  assert top.crasis_occurrences == 1
+  assert top.nt_occurrences == 2
+  assert top.ot_occurrences == 0
+  assert top.distinct_verses == 2
+  assert top.gloss == "and"
+end

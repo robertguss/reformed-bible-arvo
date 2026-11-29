@@ -1,0 +1,17 @@
+[project]
+name = "reformed-bible-factory"
+policy = "pipeline/dana/dana.policy"
+default_env = "local"
+dana_bin = "dana"
+max_parallel = 4
+include = ["pipeline/danaflow.toml"]
+
+[env.local]
+db = { FactoryMetrics = "sqlite://.danaflow/factory_metrics.sqlite" }
+virtual_env = "prod"
+auth = "off"
+
+[env.prod]
+db = { FactoryMetrics = "sqlite://.danaflow/factory_metrics.sqlite" }
+virtual_env = "prod"
+auth = "required"

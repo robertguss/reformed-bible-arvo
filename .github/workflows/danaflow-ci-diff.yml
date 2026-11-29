@@ -1,0 +1,32 @@
+name: DanaFlow Corpus Factory CI-Diff
+
+on:
+  pull_request:
+    paths:
+      - "pipeline/**"
+      - "data-lock/**"
+      - "danaflow.toml"
+
+jobs:
+  danaflow-ci-diff:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Run Dana static & unit tests
+        run: |
+          dana check --policy pipeline/dana/dana.policy pipeline/dana/*.dana
+          dana test --policy pipeline/dana/dana.policy pipeline/dana/
+
+      - name: Run DanaFlow Doctor & ODCS/KPI Impact Diff
+        if: env.DANAFLOW_BIN != ''
+        env:
+          PR_NUM: ${{ github.event.pull_request.number }}
+        run: |
+          "$DANAFLOW_BIN" doctor danaflow.toml
+          "$DANAFLOW_BIN" ci-diff danaflow.toml \
+            --base prod \
+            --head "pr_${PR_NUM}" \
+            --select corpus_kpis_view \
+            --markdown \
+            --fail-on-breaking

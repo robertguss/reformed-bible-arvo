@@ -1,0 +1,5 @@
+version 1
+
+min_group_size 5
+forbid manual_declassify
+forbid local_http

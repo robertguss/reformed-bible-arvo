@@ -1,0 +1,133 @@
+apiVersion: v3.2.0
+kind: DataContract
+id: urn:datakeel:xref_verse_stats
+name: xref_verse_stats
+version: 1.0.0
+status: active
+description:
+  purpose: Inferred by datakeel from dist/parquet/xref_verse_stats.parquet (31102 rows).
+schema:
+- name: xref_verse_stats
+  physicalName: xref_verse_stats
+  properties:
+  - name: verse_key
+    logicalType: string
+    physicalType: text
+    required: true
+    unique: true
+    relationships:
+    - type: foreignKey
+      to: canonical_verses.verse_key
+  - name: book
+    logicalType: string
+    physicalType: text
+    required: true
+  - name: book_num
+    logicalType: integer
+    physicalType: bigint
+    required: true
+    logicalTypeOptions:
+      minimum: 1.0
+      maximum: 66.0
+  - name: testament
+    logicalType: string
+    physicalType: text
+    required: true
+  - name: chapter
+    logicalType: integer
+    physicalType: bigint
+    required: true
+    logicalTypeOptions:
+      minimum: 1.0
+      maximum: 150.0
+  - name: verse
+    logicalType: integer
+    physicalType: bigint
+    required: true
+    logicalTypeOptions:
+      minimum: 1.0
+      maximum: 176.0
+  - name: canonical_ord
+    logicalType: integer
+    physicalType: bigint
+    required: true
+    unique: true
+    logicalTypeOptions:
+      minimum: 1.0
+      maximum: 31102.0
+  - name: out_degree
+    logicalType: integer
+    physicalType: bigint
+    required: true
+    logicalTypeOptions:
+      minimum: 0.0
+      maximum: 96.0
+  - name: in_degree
+    logicalType: integer
+    physicalType: bigint
+    required: true
+    logicalTypeOptions:
+      minimum: 0.0
+      maximum: 174.0
+  - name: total_degree
+    logicalType: integer
+    physicalType: bigint
+    required: true
+    logicalTypeOptions:
+      minimum: 0.0
+      maximum: 238.0
+  - name: weighted_out_votes
+    logicalType: integer
+    physicalType: bigint
+    required: true
+    logicalTypeOptions:
+      minimum: 0.0
+      maximum: 10283.0
+  - name: weighted_in_votes
+    logicalType: integer
+    physicalType: bigint
+    required: true
+    logicalTypeOptions:
+      minimum: 0.0
+      maximum: 3641.0
+  - name: weighted_total_votes
+    logicalType: integer
+    physicalType: bigint
+    required: true
+    logicalTypeOptions:
+      minimum: 0.0
+      maximum: 13323.0
+  - name: ot_links
+    logicalType: integer
+    physicalType: bigint
+    required: true
+    logicalTypeOptions:
+      minimum: 0.0
+      maximum: 54.0
+  - name: nt_links
+    logicalType: integer
+    physicalType: bigint
+    required: true
+    logicalTypeOptions:
+      minimum: 0.0
+      maximum: 71.0
+  - name: cross_testament_links
+    logicalType: integer
+    physicalType: bigint
+    required: true
+    logicalTypeOptions:
+      minimum: 0.0
+      maximum: 53.0
+  - name: centrality_rank
+    logicalType: integer
+    physicalType: bigint
+    required: true
+    logicalTypeOptions:
+      minimum: 1.0
+      maximum: 30289.0
+  quality:
+  - type: library
+    metric: rowCount
+    description: Row count bounds check
+    mustBeGreaterThanOrEqualTo: 31102.0
+    mustBeLessThanOrEqualTo: 31102.0

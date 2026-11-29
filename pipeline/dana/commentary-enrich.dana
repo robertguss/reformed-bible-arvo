@@ -1,0 +1,130 @@
+module CommentaryEnrich
+
+## Enriches commentary sections with Early Modern English archaic spelling metrics
+## (for the Phase 5 Modernized Spelling toggle) and per-resource summary profiles.
+
+schema CommentarySection
+  section_key: Text where not .empty?
+  resource_id: Text where not .empty?
+  book: Text where not .empty?
+  book_num: Int where . >= 1 and . <= 66
+  ref: Text where not .empty?
+  start_verse_key: Text where not .empty?
+  start_chapter: Int where . >= 1
+  start_verse: Int where . >= 1
+  end_chapter: Int where . >= 1
+  end_verse: Int where . >= 1
+  verse_span: Int where . >= 1
+  is_multi_chapter: Bool
+  parallel_count: Int where . >= 0
+  char_count: Int where . >= 0
+  word_count: Int where . >= 0
+  archaic_hits: Int where . >= 0
+end
+
+schema ResourceSlim
+  resource_id: Text where not .empty?
+  title: Text where not .empty?
+  creator: Text where not .empty?
+end
+
+## Archaic spelling hits per 100 words, rounded to 3 decimal places.
+fn archaic_density_pct(hits: Int, words: Int) : Float
+  if words <= 0:
+    0.0
+  else:
+    ((hits.to_float * 100.0) / words.to_float).round(3)
+end
+
+## Flags commentary sections where modernized spelling toggle adds clear value.
+fn needs_modernization?(hits: Int, words: Int) : Bool
+  hits >= 3 or (words >= 20 and archaic_density_pct(hits, words) >= 1.5)
+end
+
+## Derive enrichment metrics per commentary section.
+fn enrich_sections(comm: Table(CommentarySection))
+  comm
+    |> derive(
+      archaic_density_pct: archaic_density_pct(.archaic_hits, .word_count),
+      needs_modernization: needs_modernization?(.archaic_hits, .word_count),
+      has_parallels: .parallel_count > 0
+    )
+end
+
+## Summarize section volumes and archaic density per commentary work.
+fn summarize_by_resource(enriched: Table(
+  section_key: Text,
+  resource_id: Text,
+  book: Text,
+  book_num: Int,
+  ref: Text,
+  start_verse_key: Text,
+  start_chapter: Int,
+  start_verse: Int,
+  end_chapter: Int,
+  end_verse: Int,
+  verse_span: Int,
+  is_multi_chapter: Bool,
+  parallel_count: Int,
+  char_count: Int,
+  word_count: Int,
+  archaic_hits: Int,
+  archaic_density_pct: Float,
+  needs_modernization: Bool,
+  has_parallels: Bool
+), resources: Table(ResourceSlim))
+  res_slim = resources |> select(.resource_id, .title, .creator)
+  enriched
+    |> group_by(.resource_id)
+    |> summarize(
+      section_count: count(),
+      total_words: sum(.word_count),
+      multi_chapter_count: count_if(.is_multi_chapter),
+      parallel_sections: count_if(.has_parallels),
+      modernization_candidates: count_if(.needs_modernization),
+      avg_words_raw: mean(.word_count),
+      mean_archaic_raw: mean(.archaic_density_pct)
+    )
+    |> derive(
+      avg_words_per_section: (.avg_words_raw ?? 0.0).round(1),
+      mean_archaic_density: (.mean_archaic_raw ?? 0.0).round(3)
+    )
+    |> drop(.avg_words_raw, .mean_archaic_raw)
+    |> join_many_to_one(res_slim, on: .resource_id)
+    |> sort_desc(.mean_archaic_density)
+end
+
+fn main(
+  files: ReadFiles,
+  out_parq: WriteFiles("dist/parquet/"),
+  out_json: WriteFiles(".cache/pipeline/derived/"),
+  console: Console
+) : Int
+  comm = try files.read_parquet("dist/parquet/commentary_sections.parquet", as: CommentarySection)
+  res = try files.read_parquet("dist/parquet/resources.parquet", as: ResourceSlim)
+
+  enriched = enrich_sections(comm)
+  res_stats = summarize_by_resource(enriched, res)
+
+  try out_parq.write_parquet("commentary_enriched.parquet", enriched)
+  try out_parq.write_parquet("commentary_resource_stats.parquet", res_stats)
+
+  try out_json.write_jsonl("commentary_enriched.jsonl", enriched)
+  try out_json.write_jsonl("commentary_resource_stats.jsonl", res_stats)
+
+  console.print(
+    "Commentary enrichment written: sections=#{enriched.count()}, works=#{res_stats.count()}"
+  )
+  0
+end
+
+test "archaic density and modernization flags work accurately"
+  sample = table
+    | section_key | resource_id | book  | book_num | ref       | start_verse_key | start_chapter | start_verse | end_chapter | end_verse | verse_span | is_multi_chapter | parallel_count | char_count | word_count | archaic_hits |
+    | "s1"        | "owen"      | "Heb" | 58       | "Heb.1.1" | "Heb.1.1"       | 1             | 1           | 1           | 1         | 1          | false            | 0              | 600        | 100        | 5            |
+    | "s2"        | "bsb"       | "Heb" | 58       | "Heb.1.2" | "Heb.1.2"       | 1             | 2           | 1           | 2         | 1          | false            | 0              | 500        | 100        | 0            |
+  end
+  out = enrich_sections(sample)
+  assert out.first!.archaic_density_pct == 5.0
+  assert out.first!.needs_modernization == true
+end

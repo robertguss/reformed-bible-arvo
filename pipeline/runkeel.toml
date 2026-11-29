@@ -1,0 +1,81 @@
+[pipeline]
+name = "reformed-bible-data-factory"
+description = "Zero-daemon parallel Keel + Dana + Pure-MoDB corpus build DAG"
+max_parallel = 4
+
+[[steps]]
+id = "extract_corpus"
+kind = "shell"
+cmd = "[ -d pipeline ] || cd ..; python3 pipeline/extract/extract_corpus.py"
+
+[[steps]]
+id = "canonical_parquet"
+kind = "shell"
+cmd = "[ -d pipeline ] || cd ..; dana run --policy pipeline/dana/dana.policy pipeline/dana/canonical-parquet.dana"
+depends_on = ["extract_corpus"]
+
+[[steps]]
+id = "dana_tests"
+kind = "shell"
+cmd = "[ -d pipeline ] || cd ..; dana test --policy pipeline/dana/dana.policy pipeline/dana/"
+depends_on = ["canonical_parquet"]
+
+[[steps]]
+id = "concordance"
+kind = "shell"
+cmd = "[ -d pipeline ] || cd ..; dana run --policy pipeline/dana/dana.policy pipeline/dana/concordance.dana"
+depends_on = ["canonical_parquet"]
+
+[[steps]]
+id = "reference_graph"
+kind = "shell"
+cmd = "[ -d pipeline ] || cd ..; dana run --policy pipeline/dana/dana.policy pipeline/dana/reference-graph.dana"
+depends_on = ["canonical_parquet"]
+
+[[steps]]
+id = "commentary_enrich"
+kind = "shell"
+cmd = "[ -d pipeline ] || cd ..; dana run --policy pipeline/dana/dana.policy pipeline/dana/commentary-enrich.dana"
+depends_on = ["canonical_parquet"]
+
+[[steps]]
+id = "verse_structure"
+kind = "shell"
+cmd = "[ -d pipeline ] || cd ..; dana run --policy pipeline/dana/dana.policy pipeline/dana/verse-structure.dana"
+depends_on = ["canonical_parquet", "reference_graph"]
+
+[[steps]]
+id = "textkeel_loci"
+kind = "shell"
+cmd = "[ -d pipeline ] || cd ..; bash pipeline/nlp/run_textkeel.sh"
+depends_on = ["extract_corpus", "canonical_parquet"]
+
+[[steps]]
+id = "datakeel_contracts"
+kind = "shell"
+cmd = "[ -d pipeline ] || cd ..; bash pipeline/qa/run_datakeel.sh"
+depends_on = ["dana_tests", "concordance", "reference_graph", "commentary_enrich", "verse_structure"]
+
+[[steps]]
+id = "statkeel_audits"
+kind = "shell"
+cmd = "[ -d pipeline ] || cd ..; bash pipeline/qa/run_statkeel.sh"
+depends_on = ["datakeel_contracts"]
+
+[[steps]]
+id = "driftkeel_gate"
+kind = "shell"
+cmd = "[ -d pipeline ] || cd ..; bash pipeline/qa/run_driftkeel.sh"
+depends_on = ["datakeel_contracts"]
+
+[[steps]]
+id = "prepare_modb_chunks"
+kind = "shell"
+cmd = "[ -d pipeline ] || cd ..; python3 pipeline/pack/prepare_modb_chunks.py"
+depends_on = ["textkeel_loci", "statkeel_audits", "driftkeel_gate"]
+
+[[steps]]
+id = "pack_corpus_modb"
+kind = "shell"
+cmd = "[ -d pipeline ] || cd ..; mo run --root . pipeline/pack/pack-corpus.mo"
+depends_on = ["prepare_modb_chunks"]

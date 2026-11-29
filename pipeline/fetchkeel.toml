@@ -1,0 +1,17 @@
+[source]
+name = "reformed-bible-upstream-watch"
+base_url = "https://api.github.com"
+
+[source.headers]
+Accept = "application/vnd.github+json"
+User-Agent = "reformed-bible-arvo-data-factory"
+
+[[streams]]
+name = "stepbible_data_head"
+path = "/repos/STEPBible/STEPBible-Data/commits"
+params = { per_page = "1" }
+
+[[streams]]
+name = "eebo_owen_hebrews_vol1"
+path = "/repos/textcreationpartnership/A53696/commits"
+params = { per_page = "1" }

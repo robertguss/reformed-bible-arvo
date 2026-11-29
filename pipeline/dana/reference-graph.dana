@@ -1,0 +1,142 @@
+module ReferenceGraph
+
+## Computes per-verse cross-reference degree, vote weights, cross-testament bridge
+## counts, and global centrality rank across all 31,102 canonical KJV verses.
+
+schema CanonicalVerse
+  verse_key: Text where not .empty?
+  book: Text where not .empty?
+  book_num: Int where . >= 1 and . <= 66
+  testament: Text where . == "OT" or . == "NT"
+  chapter: Int where . >= 1
+  verse: Int where . >= 1
+  canonical_ord: Int where . >= 1 and . <= 31102
+end
+
+schema CrossRef
+  xref_id: Text where not .empty?
+  from_verse_key: Text where not .empty?
+  from_book: Text where not .empty?
+  from_book_num: Int where . >= 1 and . <= 66
+  from_testament: Text where . == "OT" or . == "NT"
+  from_chapter: Int where . >= 1
+  from_verse: Int where . >= 1
+  to_ref: Text where not .empty?
+  to_verse_key: Text where not .empty?
+  to_book: Text where not .empty?
+  to_book_num: Int where . >= 1 and . <= 66
+  to_testament: Text where . == "OT" or . == "NT"
+  to_chapter: Int where . >= 1
+  to_verse: Int where . >= 1
+  votes: Int
+  is_cross_testament: Bool
+end
+
+## Aggregate outgoing/incoming cross-reference degree and centrality across all verses.
+fn compute_verse_xref_stats(canonical: Table(CanonicalVerse), xrefs: Table(CrossRef))
+  out_stats = xrefs
+    |> group_by(.from_verse_key)
+    |> summarize(
+      out_degree: count(),
+      weighted_out_votes: sum(.votes),
+      ot_links: count_if(.to_testament == "OT"),
+      nt_links: count_if(.to_testament == "NT"),
+      cross_testament_links: count_if(.is_cross_testament)
+    )
+
+  in_stats = xrefs
+    |> group_by(.to_verse_key)
+    |> summarize(
+      in_degree: count(),
+      weighted_in_votes: sum(.votes)
+    )
+
+  canonical
+    |> left_join_one(out_stats, on: left.verse_key == right.from_verse_key)
+    |> left_join_one(in_stats, on: left.verse_key == right.to_verse_key)
+    |> derive(
+      out_d: .out_degree ?? 0,
+      in_d: .in_degree ?? 0,
+      w_out: .weighted_out_votes ?? 0,
+      w_in: .weighted_in_votes ?? 0,
+      ot_l: .ot_links ?? 0,
+      nt_l: .nt_links ?? 0,
+      cross_l: .cross_testament_links ?? 0
+    )
+    |> derive(
+      tot_d: .out_d + .in_d,
+      w_tot: .w_out + .w_in,
+      neg_votes: 0 - (.w_out + .w_in)
+    )
+    |> select(
+      .verse_key,
+      .book,
+      .book_num,
+      .testament,
+      .chapter,
+      .verse,
+      .canonical_ord,
+      .neg_votes,
+      out_degree: .out_d,
+      in_degree: .in_d,
+      total_degree: .tot_d,
+      weighted_out_votes: .w_out,
+      weighted_in_votes: .w_in,
+      weighted_total_votes: .w_tot,
+      ot_links: .ot_l,
+      nt_links: .nt_l,
+      cross_testament_links: .cross_l
+    )
+    |> window(
+      centrality_rank: rank(.neg_votes),
+      over: [],
+      order: .neg_votes
+    )
+    |> drop(.neg_votes)
+    |> sort_by(.canonical_ord)
+end
+
+fn main(
+  files: ReadFiles,
+  out_parq: WriteFiles("dist/parquet/"),
+  out_json: WriteFiles(".cache/pipeline/derived/"),
+  console: Console
+) : Int
+  canonical = try files.read_parquet("dist/parquet/canonical_verses.parquet", as: CanonicalVerse)
+  xrefs = try files.read_parquet("dist/parquet/xrefs.parquet", as: CrossRef)
+
+  stats = compute_verse_xref_stats(canonical, xrefs)
+  try out_parq.write_parquet("xref_verse_stats.parquet", stats)
+  try out_json.write_jsonl("xref_verse_stats.jsonl", stats)
+
+  top = stats |> sort_desc(.weighted_total_votes) |> limit(1)
+  console.print(
+    "Reference graph stats written: verses=#{stats.count()}, top=#{top.first!.verse_key} (votes=#{top.first!.weighted_total_votes})"
+  )
+  0
+end
+
+test "compute_verse_xref_stats ranks central bridge verses properly"
+  cv = table
+    | verse_key | book   | book_num | testament | chapter | verse | canonical_ord |
+    | "Gen.1.1" | "Gen"  | 1        | "OT"      | 1       | 1     | 1             |
+    | "John.1.1" | "John" | 43      | "NT"      | 1       | 1     | 2             |
+    | "Ps.23.1" | "Ps"   | 19       | "OT"      | 23      | 1     | 3             |
+  end
+  xr = table
+    | xref_id | from_verse_key | from_book | from_book_num | from_testament | from_chapter | from_verse | to_ref     | to_verse_key | to_book | to_book_num | to_testament | to_chapter | to_verse | votes | is_cross_testament |
+    | "1"     | "Gen.1.1"      | "Gen"     | 1             | "OT"           | 1            | 1          | "John.1.1" | "John.1.1"   | "John"  | 43          | "NT"         | 1          | 1        | 387   | true               |
+    | "2"     | "John.1.1"     | "John"    | 43            | "NT"           | 1            | 1          | "Gen.1.1"  | "Gen.1.1"    | "Gen"   | 1           | "OT"         | 1          | 1        | 200   | true               |
+    | "3"     | "Gen.1.1"      | "Gen"     | 1             | "OT"           | 1            | 1          | "Ps.23.1"  | "Ps.23.1"    | "Ps"    | 19          | "OT"         | 23         | 1        | 100   | false              |
+  end
+  res = compute_verse_xref_stats(cv, xr)
+  assert res.count() == 3
+  assert res.first!.verse_key == "Gen.1.1"
+  assert res.first!.total_degree == 3
+  assert res.first!.cross_testament_links == 1
+  assert res.first!.weighted_total_votes == 687
+  assert res.first!.centrality_rank == 1
+  last_row = res |> sort_desc(.centrality_rank) |> limit(1)
+  assert last_row.first!.verse_key == "Ps.23.1"
+  assert last_row.first!.centrality_rank == 3
+end

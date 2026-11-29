@@ -1,0 +1,57 @@
+apiVersion: v3.2.0
+kind: DataContract
+id: urn:datakeel:lexicon
+name: lexicon
+version: 1.0.0
+status: active
+description:
+  purpose: Inferred by datakeel from dist/parquet/lexicon.parquet (21232 rows).
+schema:
+- name: lexicon
+  physicalName: lexicon
+  properties:
+  - name: step_strongs
+    logicalType: string
+    physicalType: text
+    required: true
+    unique: true
+  - name: classic_strongs
+    logicalType: string
+    physicalType: text
+    required: true
+  - name: classic_norm
+    logicalType: string
+    physicalType: text
+    required: true
+  - name: lang
+    logicalType: string
+    physicalType: text
+    required: true
+  - name: lemma
+    logicalType: string
+    physicalType: text
+    required: true
+  - name: folded_lemma
+    logicalType: string
+    physicalType: text
+    required: true
+  - name: transliteration
+    logicalType: string
+    physicalType: text
+    required: true
+  - name: gloss
+    logicalType: string
+    physicalType: text
+    required: true
+  - name: def_len
+    logicalType: integer
+    physicalType: bigint
+    required: true
+    logicalTypeOptions:
+      minimum: 1.0
+      maximum: 4040.0
+  quality:
+  - type: library
+    metric: rowCount
+    description: Row count bounds check
+    mustBeGreaterThanOrEqualTo: 21232.0

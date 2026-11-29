@@ -1,0 +1,74 @@
+apiVersion: v3.2.0
+kind: DataContract
+id: urn:datakeel:confession_proofs
+name: confession_proofs
+version: 1.0.0
+status: active
+description:
+  purpose: Inferred by datakeel from dist/parquet/confession_proofs.parquet (11536 rows).
+schema:
+- name: confession_proofs
+  physicalName: confession_proofs
+  properties:
+  - name: proof_edge_id
+    logicalType: string
+    physicalType: text
+    required: true
+    unique: true
+    primaryKey: true
+  - name: article_key
+    logicalType: string
+    physicalType: text
+    required: true
+    relationships:
+    - type: foreignKey
+      to: confession_articles.article_key
+  - name: resource_id
+    logicalType: string
+    physicalType: text
+    required: true
+    relationships:
+    - type: foreignKey
+      to: resources.resource_id
+  - name: article_id
+    logicalType: string
+    physicalType: text
+    required: true
+  - name: locus
+    logicalType: string
+    physicalType: text
+    required: true
+  - name: proof_ref
+    logicalType: string
+    physicalType: text
+    required: true
+  - name: verse_key
+    logicalType: string
+    physicalType: text
+    required: true
+    relationships:
+    - type: foreignKey
+      to: canonical_verses.verse_key
+  - name: book
+    logicalType: string
+    physicalType: text
+    required: true
+  - name: chapter
+    logicalType: integer
+    physicalType: bigint
+    required: true
+    logicalTypeOptions:
+      minimum: 1.0
+      maximum: 148.0
+  - name: verse
+    logicalType: integer
+    physicalType: bigint
+    required: true
+    logicalTypeOptions:
+      minimum: 1.0
+      maximum: 140.0
+  quality:
+  - type: library
+    metric: rowCount
+    description: Row count bounds check
+    mustBeGreaterThanOrEqualTo: 11536.0

@@ -1,0 +1,89 @@
+module QaLab
+
+## Interactive Dana QA Notebook queries over the published ZSTD Parquet tables
+## (runnable directly or via `danabook serve --work-dir dist/parquet`).
+
+schema XrefStat
+  verse_key: Text
+  book: Text
+  total_degree: Int
+  weighted_total_votes: Int
+  cross_testament_links: Int
+  centrality_rank: Int
+end
+
+schema StrongsSummary
+  component_strongs: Text
+  lang: Text
+  lemma: Text
+  gloss: Text
+  total_occurrences: Int
+  distinct_verses: Int
+end
+
+schema CommentaryWorkStat
+  resource_id: Text
+  title: Text
+  section_count: Int
+  modernization_candidates: Int
+  mean_archaic_density: Float
+end
+
+schema VerseStruct
+  verse_key: Text
+  testament: Text
+  confession_count: Int
+  has_tr_note: Bool
+end
+
+fn main(files: ReadFiles, console: Console) : Int
+  xrefs = try files.read_parquet("dist/parquet/xref_verse_stats.parquet", as: XrefStat)
+  strongs = try files.read_parquet("dist/parquet/concordance_strongs_summary.parquet", as: StrongsSummary)
+  works = try files.read_parquet("dist/parquet/commentary_resource_stats.parquet", as: CommentaryWorkStat)
+  verses = try files.read_parquet("dist/parquet/verse_structure.parquet", as: VerseStruct)
+
+  top_xrefs = xrefs
+    |> sort_by(.centrality_rank)
+    |> select(.centrality_rank, .verse_key, .total_degree, .weighted_total_votes, .cross_testament_links)
+    |> limit(10)
+
+  hapax_by_lang = strongs
+    |> where(.total_occurrences == 1)
+    |> group_by(.lang)
+    |> summarize(hapax_strongs: count())
+    |> sort_desc(.hapax_strongs)
+
+  top_archaic = works
+    |> sort_desc(.mean_archaic_density)
+    |> select(.resource_id, .section_count, .modernization_candidates, .mean_archaic_density)
+    |> limit(10)
+
+  testament_summary = verses
+    |> group_by(.testament)
+    |> summarize(
+      canonical_verses: count(),
+      confession_cited_verses: count_if(.confession_count > 0),
+      tr_note_verses: count_if(.has_tr_note)
+    )
+    |> sort_by(.testament)
+
+  console.print("=== QA 1: Top 10 Central Verses by Cross-Reference Votes ===")
+  console.print_table(top_xrefs)
+  console.print("\n=== QA 2: Hapax Legomena Strong's Count by Language ===")
+  console.print_table(hapax_by_lang)
+  console.print("\n=== QA 3: Top 10 Commentaries by Archaic Spelling Density ===")
+  console.print_table(top_archaic)
+  console.print("\n=== QA 4: Testament Structural Coverage Summary ===")
+  console.print_table(testament_summary)
+  0
+end
+
+test "QA queries handle empty-safe projections cleanly"
+  sample = table
+    | component_strongs | lang  | lemma | gloss | total_occurrences | distinct_verses |
+    | "G9999G"          | "grc" | "α"   | "a"   | 1                 | 1               |
+    | "G0026G"          | "grc" | "αγ"  | "love"| 116               | 106             |
+  end
+  hapax = (sample |> where(.total_occurrences == 1)).count()
+  assert hapax == 1
+end

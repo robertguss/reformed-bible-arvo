@@ -1,0 +1,81 @@
+apiVersion: v3.2.0
+kind: DataContract
+id: urn:datakeel:verses
+name: verses
+version: 1.0.0
+status: active
+description:
+  purpose: Inferred by datakeel from dist/parquet/verses.parquet (124408 rows).
+schema:
+- name: verses
+  physicalName: verses
+  properties:
+  - name: verse_slot_id
+    logicalType: string
+    physicalType: text
+    required: true
+    unique: true
+    primaryKey: true
+  - name: resource_id
+    logicalType: string
+    physicalType: text
+    required: true
+    relationships:
+    - type: foreignKey
+      to: resources.resource_id
+  - name: verse_key
+    logicalType: string
+    physicalType: text
+    required: true
+    relationships:
+    - type: foreignKey
+      to: canonical_verses.verse_key
+  - name: book
+    logicalType: string
+    physicalType: text
+    required: true
+  - name: book_num
+    logicalType: integer
+    physicalType: bigint
+    required: true
+    logicalTypeOptions:
+      minimum: 1.0
+      maximum: 66.0
+  - name: chapter
+    logicalType: integer
+    physicalType: bigint
+    required: true
+    logicalTypeOptions:
+      minimum: 1.0
+      maximum: 150.0
+  - name: verse
+    logicalType: integer
+    physicalType: bigint
+    required: true
+    logicalTypeOptions:
+      minimum: 1.0
+      maximum: 176.0
+  - name: text_plain
+    logicalType: string
+    physicalType: text
+    required: true
+  - name: has_heading
+    logicalType: boolean
+    physicalType: boolean
+    required: true
+  - name: is_absent
+    logicalType: boolean
+    physicalType: boolean
+    required: true
+  - name: word_count
+    logicalType: integer
+    physicalType: bigint
+    required: true
+    logicalTypeOptions:
+      minimum: 0.0
+      maximum: 91.0
+  quality:
+  - type: library
+    metric: rowCount
+    description: Row count bounds check
+    mustBeGreaterThanOrEqualTo: 124408.0

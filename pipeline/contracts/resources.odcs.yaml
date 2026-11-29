@@ -1,0 +1,61 @@
+apiVersion: v3.2.0
+kind: DataContract
+id: urn:datakeel:resources
+name: resources
+version: 1.0.0
+status: active
+description:
+  purpose: Inferred by datakeel from dist/parquet/resources.parquet (36 rows).
+schema:
+- name: resources
+  physicalName: resources
+  properties:
+  - name: resource_id
+    logicalType: string
+    physicalType: text
+    required: true
+    unique: true
+    primaryKey: true
+  - name: kind
+    logicalType: string
+    physicalType: text
+    required: true
+  - name: title
+    logicalType: string
+    physicalType: text
+    required: true
+    unique: true
+  - name: name
+    logicalType: string
+    physicalType: text
+    required: true
+  - name: creator
+    logicalType: string
+    physicalType: text
+    required: true
+  - name: language
+    logicalType: string
+    physicalType: text
+    required: true
+  - name: spdx_license
+    logicalType: string
+    physicalType: text
+    required: true
+  - name: source_url
+    logicalType: string
+    physicalType: text
+    required: true
+  - name: normalized_dir
+    logicalType: string
+    physicalType: text
+    required: true
+  - name: available
+    logicalType: boolean
+    physicalType: boolean
+    required: true
+  quality:
+  - type: library
+    metric: rowCount
+    description: Row count bounds check
+    mustBeGreaterThanOrEqualTo: 36.0
+    mustBeLessThanOrEqualTo: 36.0

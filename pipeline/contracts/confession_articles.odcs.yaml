@@ -1,0 +1,60 @@
+apiVersion: v3.2.0
+kind: DataContract
+id: urn:datakeel:confession_articles
+name: confession_articles
+version: 1.0.0
+status: active
+description:
+  purpose: Inferred by datakeel from dist/parquet/confession_articles.parquet (701 rows).
+schema:
+- name: confession_articles
+  physicalName: confession_articles
+  properties:
+  - name: article_key
+    logicalType: string
+    physicalType: text
+    required: true
+    unique: true
+  - name: resource_id
+    logicalType: string
+    physicalType: text
+    required: true
+    relationships:
+    - type: foreignKey
+      to: resources.resource_id
+  - name: division_id
+    logicalType: string
+    physicalType: text
+    required: true
+  - name: article_id
+    logicalType: string
+    physicalType: text
+    required: true
+  - name: label
+    logicalType: string
+    physicalType: text
+    required: true
+  - name: locus
+    logicalType: string
+    physicalType: text
+    required: true
+  - name: proof_count
+    logicalType: integer
+    physicalType: bigint
+    required: true
+    logicalTypeOptions:
+      minimum: 0.0
+      maximum: 188.0
+  - name: word_count
+    logicalType: integer
+    physicalType: bigint
+    required: true
+    logicalTypeOptions:
+      minimum: 11.0
+      maximum: 734.0
+  quality:
+  - type: library
+    metric: rowCount
+    description: Row count bounds check
+    mustBeGreaterThanOrEqualTo: 701.0
+    mustBeLessThanOrEqualTo: 701.0

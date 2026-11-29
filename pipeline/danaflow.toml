@@ -1,0 +1,195 @@
+# Declarative Asset Graph, Governed KPIs & SLA Contracts for the Reformed Bible Data Factory
+
+[asset.extract_corpus]
+group = "ingest"
+description = "Verify locked 36-resource archive SHA-256, run v1-parity checks, and emit staging JSONL"
+owner = "data-eng"
+cmd = "python3 pipeline/extract/extract_corpus.py"
+timeout_sec = 300
+
+[asset.canonical_parquet]
+group = "canonical"
+description = "Validate staging JSONL schemas and emit canonical ZSTD Apache Parquet tables"
+owner = "data-eng"
+dana = "pipeline/dana/canonical-parquet.dana"
+deps = ["extract_corpus"]
+checks = [{ name = "dana_tests", kind = "dana_test", blocking = true }]
+
+[asset.concordance]
+group = "derived"
+description = "Vectorized Greek/Hebrew Strong's and Unicode-folded lemma concordance summaries"
+owner = "biblical-data"
+dana = "pipeline/dana/concordance.dana"
+deps = ["canonical_parquet"]
+checks = [{ name = "dana_tests", kind = "dana_test", blocking = true }]
+
+[asset.reference_graph]
+group = "derived"
+description = "Cross-reference graph degree, weighted votes, cross-testament bridges, and centrality rank"
+owner = "biblical-data"
+dana = "pipeline/dana/reference-graph.dana"
+deps = ["canonical_parquet"]
+checks = [{ name = "dana_tests", kind = "dana_test", blocking = true }]
+
+[asset.commentary_enrich]
+group = "derived"
+description = "Commentary archaic spelling density metrics and per-work coverage statistics"
+owner = "biblical-data"
+dana = "pipeline/dana/commentary-enrich.dana"
+deps = ["canonical_parquet"]
+checks = [{ name = "dana_tests", kind = "dana_test", blocking = true }]
+
+[asset.verse_structure]
+group = "derived"
+description = "Unified 31,102-verse canonical structural fact table (words + TR + xrefs + confessions + commentaries)"
+owner = "biblical-data"
+dana = "pipeline/dana/verse-structure.dana"
+deps = ["canonical_parquet", "reference_graph"]
+checks = [{ name = "dana_tests", kind = "dana_test", blocking = true }]
+
+[asset.textkeel_loci]
+group = "nlp"
+description = "Zero-Python local TF-IDF + Multinomial Logistic Reformed doctrinal classifier across 8 loci"
+owner = "biblical-data"
+cmd = "bash pipeline/nlp/run_textkeel.sh"
+deps = ["extract_corpus", "canonical_parquet"]
+
+[asset.datakeel_contracts]
+group = "quality"
+description = "ODCS v3.2.0 schema and strict cross-table FK verification across all 14 Parquet tables"
+owner = "data-qa"
+cmd = "bash pipeline/qa/run_datakeel.sh"
+deps = ["canonical_parquet", "concordance", "reference_graph", "commentary_enrich", "verse_structure"]
+
+[asset.statkeel_audits]
+group = "quality"
+description = "StatKeel EDA profiles and 12 FK join coverage/fanout audits (100% left coverage)"
+owner = "data-qa"
+cmd = "bash pipeline/qa/run_statkeel.sh"
+deps = ["datakeel_contracts"]
+
+[asset.driftkeel_gate]
+group = "quality"
+description = "PSI/KS/JS distribution drift checks against committed corpus baselines"
+owner = "data-qa"
+cmd = "bash pipeline/qa/run_driftkeel.sh"
+deps = ["datakeel_contracts"]
+
+[asset.prepare_modb_chunks]
+group = "pack"
+description = "Emit strictly UTF-8 byte-sorted KV chunks (17 buckets), FTS v2 docs, and KPI SQLite tables"
+owner = "storage-eng"
+cmd = "python3 pipeline/pack/prepare_modb_chunks.py"
+deps = ["textkeel_loci", "datakeel_contracts", "statkeel_audits", "driftkeel_gate"]
+
+[asset.pack_corpus_modb]
+group = "publish"
+description = "Build unified dist/corpus.modb via Modb.Bulk + Fts v2 and verify 0 leaks + FTS df parity"
+owner = "storage-eng"
+cmd = "mo run --root . pipeline/pack/pack-corpus.mo"
+deps = ["prepare_modb_chunks"]
+timeout_sec = 300
+
+[asset.corpus_kpis_view]
+group = "governance"
+description = "Virtual-env SQLite KPI projection for DanaFlow metrics, contracts, and ci-diff governance"
+owner = "data-qa"
+sql = "pipeline/sql/corpus_kpis_mart.sql"
+dialect = "sqlite"
+db = "FactoryMetrics"
+materialization = "table"
+target_table = "corpus_kpis_mart"
+deps = ["pack_corpus_modb"]
+min_rows = 1
+
+[metric.total_canonical_verses]
+asset = "corpus_kpis_view"
+label = "Canonical Verses"
+description = "Total canonical KJV verse slots verified across the published corpus"
+measure = "sum"
+column = "total_canonical_verses"
+format = "number"
+dimensions = ["release_id"]
+certified = true
+
+[metric.total_commentary_sections]
+asset = "corpus_kpis_view"
+label = "Commentary Sections"
+description = "Total historic Reformed commentary sections ingested across 21 works"
+measure = "sum"
+column = "total_commentary_sections"
+format = "number"
+dimensions = ["release_id"]
+certified = true
+
+[metric.total_confession_proofs]
+asset = "corpus_kpis_view"
+label = "Confession Proof Edges"
+description = "Expanded canonical verse citations from the 6 Reformed confessions"
+measure = "sum"
+column = "total_confession_proofs"
+format = "number"
+dimensions = ["release_id"]
+certified = true
+
+[metric.total_xref_pairs]
+asset = "corpus_kpis_view"
+label = "Cross-Reference Pairs"
+description = "Validated OpenBible directed verse cross-reference links"
+measure = "sum"
+column = "total_xref_pairs"
+format = "number"
+dimensions = ["release_id"]
+certified = true
+
+[metric.unique_strongs_codes]
+asset = "corpus_kpis_view"
+label = "Unique Strong's Codes"
+description = "Distinct Greek/Hebrew Strong's components normalized and indexed in concordance"
+measure = "sum"
+column = "unique_strongs_codes"
+format = "number"
+dimensions = ["release_id"]
+certified = true
+
+[metric.lexicon_coverage_pct]
+asset = "corpus_kpis_view"
+label = "Lexicon FK Coverage (%)"
+description = "Percentage of non-empty original-language Strong's components resolved in stepbible-lexicons"
+measure = "avg"
+column = "lexicon_coverage_pct"
+format = "decimal"
+dimensions = ["release_id"]
+certified = true
+
+[metric.fts_document_count]
+asset = "corpus_kpis_view"
+label = "FTS v2 Documents"
+description = "Unified full-text search documents indexed in dist/corpus.modb"
+measure = "sum"
+column = "fts_document_count"
+format = "number"
+dimensions = ["release_id"]
+certified = true
+
+[metric.textkeel_macro_f1]
+asset = "corpus_kpis_view"
+label = "TextKeel Doctrinal Macro-F1"
+description = "Held-out stratified macro-F1 across the 8 Reformed systematic theology loci"
+measure = "avg"
+column = "textkeel_macro_f1"
+format = "decimal"
+dimensions = ["release_id"]
+certified = true
+
+[contract.corpus_factory_sla]
+asset = "corpus_kpis_view"
+description = "Enforces exact canonical KJV completeness, 100% lexicon FK coverage, and NLP quality gate"
+owner = "data-qa"
+consumers = ["reformed-bible-app", "mcp-v2", "open-dataset"]
+severity = "block"
+min_rows = 1
+not_null = ["release_id", "total_canonical_verses", "lexicon_coverage_pct", "fts_document_count"]
+unique = ["release_id"]
+range = { total_canonical_verses = "31102..31102", lexicon_coverage_pct = "100.0..100.0", textkeel_macro_f1 = "0.8..1.0" }
+tags = ["reformed-corpus", "tier-1"]
