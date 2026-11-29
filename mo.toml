@@ -1,0 +1,8 @@
+[package]
+name = "reformed-bible-arvo"
+version = "0.2.0"
+
+[dependencies]
+arvo = { path = "../arvo" }
+arvo-modb = { path = "../arvo/packages/arvo-modb" }
+modb = { path = "../../code/modb" }

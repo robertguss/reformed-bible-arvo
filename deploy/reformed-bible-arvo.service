@@ -1,0 +1,26 @@
+[Unit]
+Description=Reformed Bible Study v2 (Mo + MoDB + Arvo)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=exedev
+Group=exedev
+WorkingDirectory=/opt/reformed-bible-arvo
+EnvironmentFile=/etc/reformed-bible-arvo/reformed-bible-arvo.env
+ExecStart=/home/exedev/.local/bin/mo serve --workers 8 --bind 127.0.0.1 --port 8000 --data /var/lib/reformed-bible-arvo /opt/reformed-bible-arvo/main.mo
+Restart=on-failure
+RestartSec=3
+LimitNOFILE=65535
+NoNewPrivileges=true
+ProtectSystem=strict
+UMask=0077
+ReadWritePaths=/var/lib/reformed-bible-arvo
+ReadOnlyPaths=/opt/reformed-bible-arvo
+PrivateTmp=true
+StandardOutput=journal
+StandardError=journal
+
+[Install]
+WantedBy=multi-user.target

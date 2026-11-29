@@ -1,0 +1,8 @@
+# Production Caddy reverse-proxy template for future custom domain cutover.
+bible.reformed.example {
+  encode zstd gzip
+  reverse_proxy 127.0.0.1:8000 {
+    header_up X-Forwarded-For {remote_host}
+    header_up CF-Connecting-IP {header.CF-Connecting-IP}
+  }
+}

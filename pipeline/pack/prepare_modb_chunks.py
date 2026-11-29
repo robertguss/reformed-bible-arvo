@@ -712,7 +712,10 @@ def prepare_all() -> dict[str, Any]:
                 art_payload["locus"] = locus
                 conf_kv.append((f"article|{rid}|{aid}", compact_json(art_payload)))
 
-                out_arts.append({"id": aid, "label": art.get("label", ""), "locus": locus})
+                out_item: dict[str, Any] = {"id": aid, "label": art.get("label", ""), "locus": locus}
+                if art.get("question") is not None:
+                    out_item["question"] = art["question"]
+                out_arts.append(out_item)
 
                 citation = {
                     "resourceId": rid,
@@ -733,7 +736,12 @@ def prepare_all() -> dict[str, Any]:
 
         conf_kv.append((
             f"outline|{rid}",
-            compact_json({"resourceId": rid, "title": cdoc.get("title", ""), "divisions": outline_divs}),
+            compact_json({
+                "resourceId": rid,
+                "abbreviation": cdoc.get("abbreviation", rid.upper()),
+                "title": cdoc.get("title", ""),
+                "divisions": outline_divs,
+            }),
         ))
         res_kpi_counts[rid] = (arts_cnt, w_cnt)
 

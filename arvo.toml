@@ -1,0 +1,45 @@
+[app]
+entry = "main.mo"
+contracts_module = "Web.Routes"
+contracts_fn = "contracts"
+strength_dir = "strength"
+
+[testing]
+public_routes = [
+  "GET /health",
+  "GET /llms.txt",
+  "GET /llms-full.txt",
+  "GET /.well-known/mcp.json",
+  "GET /.well-known/oauth-protected-resource",
+  "GET /.well-known/oauth-protected-resource/mcp",
+  "GET /.well-known/oauth-authorization-server",
+  "GET /.well-known/openid-configuration",
+  "GET /sitemap.xml",
+  "GET /robots.txt",
+  "GET /v1/openapi.json",
+  "GET /v1/resources",
+  "GET /v1/references/resolve",
+  "GET /v1/passages/:ref",
+  "GET /v1/commentary/:ref",
+  "GET /v1/confessions/articles/:ref",
+  "GET /v1/confessions/:id/outline",
+  "GET /v1/confessions/:id/:article",
+  "GET /v1/cross-references/:ref",
+  "GET /v1/words/:ref",
+  "GET /v1/lexicon",
+  "GET /v1/lexicon/:strongs",
+  "GET /v1/search",
+  "GET /v1/concordance",
+  "GET /v1/study/:ref",
+  "POST /mcp",
+  "GET /mcp",
+  "DELETE /mcp",
+  "GET /",
+  "GET /confessions",
+  "GET /confessions/:id",
+  "GET /confessions/:id/:part1",
+  "GET /confessions/:id/:part1/:part2",
+  "GET /:book/:chapter",
+  "GET /:book/:chapter/:verses",
+]
+csrf_exempt_routes = ["POST /mcp", "DELETE /mcp"]

@@ -1,0 +1,126 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+BASE_URL="${1:-https://reformed-bible-staging.exe.xyz}"
+BASE_URL="${BASE_URL%/}"
+
+echo "=== Reformed Bible Study v2 Smoke Suite: ${BASE_URL} ==="
+
+TMP_DIR="$(mktemp -d)"
+trap 'rm -rf "$TMP_DIR"' EXIT
+
+# 1. /health
+curl -sfS "${BASE_URL}/health" -o "${TMP_DIR}/health.json"
+python3 - "${TMP_DIR}/health.json" <<'PY'
+import json, sys
+h = json.load(open(sys.argv[1]))
+assert h["status"] == "ok", h
+assert h["release"] == "2026-11-05-6f37c5cc", h
+assert h["resources"] == 36, h
+assert h["ftsDocs"] == 280164, h
+print("PASS [1] /health:", h)
+PY
+
+# 2. /v1/resources
+curl -sfS "${BASE_URL}/v1/resources" -o "${TMP_DIR}/resources.json"
+python3 - "${TMP_DIR}/resources.json" <<'PY'
+import json, sys
+d = json.load(open(sys.argv[1]))
+assert len(d["items"]) == 36, len(d["items"])
+blob = json.dumps(d).lower()
+for bad in ("spurgeon", "john gill", "1689"):
+    assert bad not in blob, f"unexpected R5 match: {bad}"
+print("PASS [2] /v1/resources: 36 resources, 0 Baptist works")
+PY
+
+# 3. /v1/passages/Romans%208:28 + ETag/304
+curl -sfS -D "${TMP_DIR}/rom828.hdrs" "${BASE_URL}/v1/passages/Romans%208:28" -o "${TMP_DIR}/rom828.json"
+ETAG=$(grep -i '^etag:' "${TMP_DIR}/rom828.hdrs" | head -n1 | sed -E 's/^[^:]+:[[:space:]]*//; s/\r$//')
+test -n "${ETAG}"
+CODE_304=$(curl -s -o /dev/null -w '%{http_code}' -H "If-None-Match: ${ETAG}" "${BASE_URL}/v1/passages/Romans%208:28")
+test "${CODE_304}" = "304"
+echo "PASS [3] /v1/passages/Romans%208:28 + ETag/304 (${ETAG})"
+
+# 4. /v1/passages/Romans%2017 -> 422
+CODE_422=$(curl -s -o "${TMP_DIR}/rom17.json" -w '%{http_code}' "${BASE_URL}/v1/passages/Romans%2017")
+test "${CODE_422}" = "422"
+grep -q '"_tag":"InvalidReference"' "${TMP_DIR}/rom17.json"
+echo "PASS [4] /v1/passages/Romans%2017 -> 422 InvalidReference"
+
+# 5. v2 /v1/search, /v1/concordance, /v1/study, /v1/lexicon
+curl -sfS "${BASE_URL}/v1/search?q=predestined&scope=translation%3Absb" | grep -q 'Rom.8.29'
+curl -sfS "${BASE_URL}/v1/concordance?strongs=G26&book=Rom" | grep -q '"total":116'
+curl -sfS "${BASE_URL}/v1/study/Romans%208:28" | grep -q '"doctrinalTags"'
+curl -sfS "${BASE_URL}/v1/lexicon?strongs=G26,H2617" | grep -q '"occurrenceCount"'
+echo "PASS [5] v2 /v1/{search,concordance,study,lexicon}"
+
+# 6. POST /mcp initialize, tools/list (14), prompts/list (4), tools/call, evil Origin 403
+curl -sfS -X POST "${BASE_URL}/mcp" \
+  -H 'Content-Type: application/json' \
+  -H "Origin: ${BASE_URL}" \
+  -H 'MCP-Protocol-Version: 2026-07-28' \
+  -d '{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2026-07-28","capabilities":{},"clientInfo":{"name":"smoke","version":"1.0"}}}' \
+  | grep -q '"protocolVersion":"2026-07-28"'
+
+curl -sfS -X POST "${BASE_URL}/mcp" \
+  -H 'Content-Type: application/json' \
+  -H "Origin: ${BASE_URL}" \
+  -H 'MCP-Protocol-Version: 2026-07-28' \
+  -d '{"jsonrpc":"2.0","id":2,"method":"tools/list"}' -o "${TMP_DIR}/mcp_tools.json"
+python3 - "${TMP_DIR}/mcp_tools.json" <<'PY'
+import json, sys
+d = json.load(open(sys.argv[1]))
+assert len(d["result"]["tools"]) == 14, len(d["result"]["tools"])
+PY
+
+curl -sfS -X POST "${BASE_URL}/mcp" \
+  -H 'Content-Type: application/json' \
+  -H "Origin: ${BASE_URL}" \
+  -H 'MCP-Protocol-Version: 2026-07-28' \
+  -d '{"jsonrpc":"2.0","id":3,"method":"prompts/list"}' -o "${TMP_DIR}/mcp_prompts.json"
+python3 - "${TMP_DIR}/mcp_prompts.json" <<'PY'
+import json, sys
+d = json.load(open(sys.argv[1]))
+assert len(d["result"]["prompts"]) == 4, len(d["result"]["prompts"])
+PY
+
+curl -sfS -X POST "${BASE_URL}/mcp" \
+  -H 'Content-Type: application/json' \
+  -H "Origin: ${BASE_URL}" \
+  -H 'MCP-Protocol-Version: 2026-07-28' \
+  -d '{"jsonrpc":"2.0","id":4,"method":"tools/call","params":{"name":"get_passage","arguments":{"ref":"Romans 8:28"}}}' \
+  | grep -q '"isError":false'
+
+EVIL_CODE=$(curl -s -o /dev/null -w '%{http_code}' -X POST "${BASE_URL}/mcp" \
+  -H 'Content-Type: application/json' \
+  -H 'Origin: https://evil.example' \
+  -H 'MCP-Protocol-Version: 2026-07-28' \
+  -d '{"jsonrpc":"2.0","id":5,"method":"ping"}')
+test "${EVIL_CODE}" = "403"
+echo "PASS [6] /mcp initialize, 14 tools, 4 prompts, tools/call, evil Origin 403"
+
+# 7. Discovery, OAuth probes, OpenAPI
+curl -sfS "${BASE_URL}/llms.txt" | grep -q '/llms-full.txt'
+curl -sfS "${BASE_URL}/llms-full.txt" | grep -q 'study_passage'
+curl -sfS "${BASE_URL}/.well-known/mcp.json" | grep -q '"exegesis"'
+OAUTH_CODE=$(curl -s -o "${TMP_DIR}/oauth.json" -w '%{http_code}' "${BASE_URL}/.well-known/oauth-protected-resource")
+test "${OAUTH_CODE}" = "404"
+grep -q 'no_authorization_required' "${TMP_DIR}/oauth.json"
+curl -sfS "${BASE_URL}/v1/openapi.json" | grep -q '"openapi":"3.1.0"'
+echo "PASS [7] Discovery, OAuth 404 probe, OpenAPI 3.1.0"
+
+# 8. Sitemap (1,898 URLs), robots.txt, SSR HTML
+curl -sfS "${BASE_URL}/sitemap.xml" -o "${TMP_DIR}/sitemap.xml"
+python3 - "${TMP_DIR}/sitemap.xml" <<'PY'
+import sys
+xml = open(sys.argv[1]).read()
+n = xml.count("<url>")
+assert n == 1898, f"expected 1898 sitemap URLs, got {n}"
+print(f"PASS [8a] /sitemap.xml: {n} URLs")
+PY
+curl -sfS "${BASE_URL}/robots.txt" | grep -q "Sitemap: ${BASE_URL}/sitemap.xml"
+curl -sfS "${BASE_URL}/romans/8/28" | grep -q 'og:title'
+curl -sfS "${BASE_URL}/confessions/hc/Q1" | grep -q 'FAQPage'
+echo "PASS [8b] /robots.txt + SSR /romans/8/28 + /confessions/hc/Q1"
+
+echo "=== ALL LIVE STAGING SMOKE CHECKS PASSED ==="

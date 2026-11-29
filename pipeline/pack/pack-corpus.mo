@@ -31,7 +31,8 @@ fn elapsed_ms(clock: Clock, start: Time) : Int
 end
 
 fn unescape_tsv(s: Text) : Text
-  if s.contains?("\\"): s.replace("\\n", "\n").replace("\\\\", "\\") else: s
+  return s if not s.contains?("\\")
+  s.split("\\\\").map(fn(part) part.replace("\\n", "\n") end).join("\\")
 end
 
 fn file_size_bytes(files: Files, path: Text) : Result(Int, Text)
@@ -133,6 +134,14 @@ fn assert_get_present(db: Modb.Store, bucket: Text, key: Text) : Result(Unit, Te
     Some(_): Ok(Unit)
     None: Error("missing expected key '#{key}' in bucket '#{bucket}'")
   end
+end
+
+fn assert_valid_json(db: Modb.Store, bucket: Text, key: Text) : Result(Unit, Text)
+  val = try Modb.get(db, bucket, key.bytes).map_error(fn(e) e.to_text end)
+  bs = try val.or_fail("missing expected JSON key '#{key}' in bucket '#{bucket}'")
+  raw = try bs.decode_utf8.or_fail("non-UTF8 value at '#{key}' in bucket '#{bucket}'")
+  _ = try Json.parse(raw).map_error(fn(e) "invalid JSON at '#{bucket}/#{key}': #{e}" end)
+  Ok(Unit)
 end
 
 fn assert_prefix_nonempty(db: Modb.Store, bucket: Text, prefix: Text) : Result(Int, Text)
@@ -275,6 +284,19 @@ fn build_and_verify(console: Console, files: Files, clock: Clock) : Result(Json,
   _ = try assert_prefix_nonempty(db, "concordance_lemma", "αγαπη|")
   _ = try assert_prefix_nonempty(db, "doctrinal_tags", "locus|salvation_ordo_salutis|")
 
+  json_checks = [
+    ("lexicon", "G0026"),
+    ("lexicon", "H2617A"),
+    ("commentary", "calvin-commentaries|Rom|008|028|00203"),
+    ("confessions", "outline|hc"),
+    ("confessions", "article|hc|Q1"),
+    ("meta", "catalog"),
+    ("meta", "sync_meta")
+  ]
+  for (jbkt, jkey) in json_checks
+    try assert_valid_json(db, jbkt, jkey)
+  end
+
   df_checks = [
     ("αγαπη", 59),
     ("δικαιοσυνη", 32),
@@ -362,4 +384,14 @@ fn main(console: Console, files: Files, clock: Clock) : Int
       console.error("failed writing manifest: #{e.to_text}")
       1
   end
+end
+
+test "unescape_tsv accurately inverts clean_tsv on JSON escapes and literal newlines"
+  assert unescape_tsv("plain text") == "plain text"
+  assert unescape_tsv("a\\\\nb") == "a\\nb"
+  assert unescape_tsv("a\\nb") == "a\nb"
+  assert unescape_tsv("a\\\\\\nb") == "a\\\nb"
+  assert unescape_tsv("a\\\\\\\\nb") == "a\\\\nb"
+  assert unescape_tsv("a\\\\\"b") == "a\\\"b"
+  assert unescape_tsv("\\\\") == "\\"
 end
