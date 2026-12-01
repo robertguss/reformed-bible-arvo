@@ -13,10 +13,11 @@ import {
 } from "../lib/books";
 import { quotation } from "../lib/cite";
 import type { PanelId } from "../lib/panels";
-import { type Prefs, applyTheme, loadPrefs, savePrefs } from "../lib/prefs";
+import { type Prefs, loadPrefs, savePrefs } from "../lib/prefs";
 import { Reader } from "../reader/Reader";
 import { CopyButton } from "../shell/CopyButton";
 import { Header } from "../shell/Header";
+import { applyTheme } from "../shell/theme";
 import { ViewProvider } from "../shell/view";
 import { CommentaryPanel } from "../study/CommentaryPanel";
 import { ConfessionsPanel } from "../study/ConfessionsPanel";

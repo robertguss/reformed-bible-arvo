@@ -1,12 +1,17 @@
 import { execFileSync, spawn } from "node:child_process";
-import { mkdirSync, rmSync, writeFileSync } from "node:fs";
+import { copyFileSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { AxeBuilder } from "@axe-core/playwright";
+import pixelmatch from "pixelmatch";
 import { chromium } from "playwright-core";
+import { PNG } from "pngjs";
 
 const root = new URL("../../", import.meta.url).pathname;
 const evidence = ".arvo/evidence/e2e";
 const port = 18097;
 const base = process.env.BASE_URL ?? `http://127.0.0.1:${port}`;
+const baselines = "snapshots/visual";
+const compareVisuals = !process.env.BASE_URL;
+const updateVisuals = process.argv.includes("--update-visual");
 const expected404 = ["/romans/99", "/confessions/nope"];
 const viewports = [
   { name: "mobile", width: 390, height: 844 },
@@ -42,9 +47,33 @@ const report = {
   http_5xx: [],
   broken_assets: [],
   axe_violations: [],
+  visual_differences: [],
+  visual_checks: [],
   screenshots: [],
   aria_files: [],
 };
+
+function checkVisual(name, shot) {
+  const baseline = `${root}${baselines}/${name}.png`;
+  if (updateVisuals) {
+    copyFileSync(shot, baseline);
+    return { label: name, diffPixels: 0, updated: true };
+  }
+  if (!existsSync(baseline)) throw new Error(`no baseline for ${name}; run: npm run e2e -- --update-visual`);
+  const [expected, actual] = [baseline, shot].map((file) => PNG.sync.read(readFileSync(file)));
+  if (expected.width !== actual.width || expected.height !== actual.height) {
+    throw new Error(`${name} is ${actual.width}x${actual.height}, baseline ${expected.width}x${expected.height}`);
+  }
+  const diff = new PNG({ width: expected.width, height: expected.height });
+  const diffPixels = pixelmatch(expected.data, actual.data, diff.data, expected.width, expected.height, {
+    threshold: 0,
+  });
+  if (diffPixels > 0) {
+    writeFileSync(shot.replace(/\.png$/, ".diff.png"), PNG.sync.write(diff));
+    report.visual_differences.push(`${name}: ${diffPixels} pixels differ from ${baselines}/${name}.png`);
+  }
+  return { label: name, diffPixels, updated: false };
+}
 
 async function run(browser, viewport) {
   const context = await browser.newContext({
@@ -77,7 +106,8 @@ async function run(browser, viewport) {
   };
   const capture = async (label) => {
     const stem = `${evidence}/${label}-${tag}`;
-    await page.screenshot({ path: `${root}${stem}.png` });
+    await page.screenshot({ path: `${root}${stem}.png`, animations: "disabled" });
+    if (compareVisuals) report.visual_checks.push(checkVisual(`${label}-${tag}`, `${root}${stem}.png`));
     writeFileSync(`${root}${stem}.aria.txt`, await page.locator("body").ariaSnapshot());
     report.screenshots.push(`${stem}.png`);
     report.aria_files.push(`${stem}.aria.txt`);
@@ -444,6 +474,7 @@ async function run(browser, viewport) {
 
 rmSync(`${root}${evidence}`, { recursive: true, force: true });
 mkdirSync(`${root}${evidence}`, { recursive: true });
+mkdirSync(`${root}${baselines}`, { recursive: true });
 const server = await startServer();
 const browser = await chromium.launch({
   executablePath: process.env.CHROME_PATH ?? "/bin/google-chrome",
@@ -456,7 +487,16 @@ try {
   server?.kill();
 }
 
-const problems = ["scenarios_failed", "console_errors", "page_errors", "http_5xx", "broken_assets", "axe_violations"];
+if (compareVisuals) report.visual_diff_pixels = Math.max(0, ...report.visual_checks.map((c) => c.diffPixels));
+const problems = [
+  "scenarios_failed",
+  "console_errors",
+  "page_errors",
+  "http_5xx",
+  "broken_assets",
+  "axe_violations",
+  "visual_differences",
+];
 report.passed = problems.every((key) => report[key].length === 0);
 writeFileSync(`${root}${evidence}/e2e-report.json`, `${JSON.stringify(report, null, 2)}\n`);
 for (const line of report.scenarios_passed) console.log(`ok   ${line}`);

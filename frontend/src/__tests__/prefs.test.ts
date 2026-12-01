@@ -58,6 +58,7 @@ describe("reader preferences", () => {
     expect(loadPrefs(saved({ fontStep: -2 })).fontStep).toBe(0);
     expect(loadPrefs(saved({ fontStep: "big" })).fontStep).toBe(1);
     expect(loadPrefs(saved({ theme: "sepia" })).theme).toBe("system");
+    expect(loadPrefs(saved({ focus: "yes" })).focus).toBe(false);
   });
 
   it("keeps a chosen layout, even an empty one, and drops unknown or repeated panels", () => {

@@ -1,7 +1,8 @@
 import "./index.css";
 import { createInertiaApp } from "@inertiajs/react";
 import { createRoot } from "react-dom/client";
-import { applyTheme, loadPrefs } from "./lib/prefs";
+import { loadPrefs } from "./lib/prefs";
+import { applyTheme } from "./shell/theme";
 
 applyTheme(loadPrefs().theme);
 

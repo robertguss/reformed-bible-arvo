@@ -6,6 +6,8 @@ strength_dir = "strength"
 
 [testing]
 browser_engine = "playwright"
+e2e_db_check = false
+mo_mutant_min_kill_rate = 0.23
 public_routes = [
   "GET /health",
   "GET /llms.txt",
@@ -36,6 +38,7 @@ public_routes = [
   "GET /mcp",
   "DELETE /mcp",
   "GET /",
+  "GET /search",
   "GET /confessions",
   "GET /confessions/:id",
   "GET /confessions/:id/:part1",

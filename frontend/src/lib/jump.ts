@@ -24,14 +24,14 @@ export function passageTargets(input: string, books: Book[]): Target[] {
     if (!names.some((name) => plain(name).startsWith(wanted))) continue;
     const verses = book.chapters[chapter - 1];
     if (!verses || (from !== null && (from < 1 || from > verses))) continue;
-    const to = match[4] ? Math.min(Number(match[4]), verses) : from;
-    const selection = from === null || to === null || to < from ? null : { from, to };
+    const selection =
+      from === null ? null : { from, to: Math.max(from, Math.min(Number(match[4] ?? from), verses)) };
     targets.push({
       label: passageLabel(book, chapter, selection),
       path: chapterPath(book, chapter, selection),
     });
   }
-  return targets.slice(0, 6);
+  return targets;
 }
 
 const ARTICLE = /^([a-z]{2,3})\s*(?:q\.?\s*|art\.?\s*)?(\d{1,3}(?:\.\d{1,3})?)$/i;
