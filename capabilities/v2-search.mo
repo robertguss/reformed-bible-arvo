@@ -33,7 +33,7 @@ study_verse_cap = 30
 max_batch_lexicon = 50
 
 fn search_corpus_spec() : Action.ActionSpec(PublicAction.EmptySpecInput)
-  desc = "Full-text search across translations, commentaries, confessions, and original-language Greek/Hebrew verses using MoDB FTS v2 BM25 scoring, Unicode diacritic/final-sigma folding, English stemming, and exact quoted phrases. Returns attributed hits with snippet, kind, canonical reference, score, and web URL. #{PublicAction.result_shape_doc()}"
+  desc = "Full-text search across translations, commentaries, confessions, and original-language Greek/Hebrew verses using MoDB FTS v2 BM25 scoring, Unicode diacritic/final-sigma folding, and exact quoted phrases. Words match whole and unstemmed, so \"work\" does not find \"works\" unless prefix is true. A search limited by scope, or by kind translation or confession, stays fast for common words; an unlimited one over several very common words can fail. Returns attributed hits with a snippet around the first matching word, kind, canonical reference, score, and web URL. #{PublicAction.result_shape_doc()}"
   PublicAction.public_spec(
     "search_corpus",
     "Search Corpus",
@@ -43,6 +43,7 @@ fn search_corpus_spec() : Action.ActionSpec(PublicAction.EmptySpecInput)
       "scope": PublicAction.with_str_prop("Optional exact FTS scope filter, e.g. translation:bsb, commentary:calvin-commentaries, confession:wcf, original:grc."),
       "kind": PublicAction.with_str_prop("Optional resource kind filter: translation, commentary, confession, or original."),
       "mode": PublicAction.with_str_prop("Query mode: 'and' (default) requires all terms; 'or' matches any term."),
+      "prefix": PublicAction.with_bool_prop("Also match words that start with the last term, for search as you type (default false)."),
       "limit": PublicAction.with_int_prop("Maximum hits per page (1..50, default 20).", 1, max_search_limit),
       "cursor": PublicAction.with_str_prop("Cursor from a previous page of this request.")
     },
@@ -112,6 +113,32 @@ fn excerpt_text(raw: Text, max_chars: Int) : Text
   "#{Text.from_chars(chars.take(max_chars)).trim}..."
 end
 
+## The words of a search query worth looking for in a hit's text: lowercased, without quotes,
+## cut to their first six characters so a longer word that a prefix matched is still found.
+fn snippet_needles(query: Text) : List(Text)
+  query.replace("\"", " ").ascii_lowercase.words.filter(fn(w) w.char_count >= 3 end).map(fn(w)
+    Text.from_chars(w.chars.take(6))
+  end)
+end
+
+## About `max_chars` characters of `raw` starting a few words before the first needle found in
+## it, marked with "..." where text was cut; the opening of `raw` when no needle is found.
+fn excerpt_around(raw: Text, needles: List(Text), max_chars: Int) : Text
+  clean = raw.trim
+  lower = clean.ascii_lowercase
+  for needle in needles
+    before = lower.split(needle).first or lower
+    lead = before.char_count
+    if lead < lower.char_count and lead > 60
+      tail = Text.from_chars(clean.chars.drop(lead - 60))
+      whole_words = tail.split(" ").drop(1).join(" ")
+      return "...#{excerpt_text(whole_words, max_chars)}"
+    end
+    return excerpt_text(clean, max_chars) if lead < lower.char_count
+  end
+  excerpt_text(clean, max_chars)
+end
+
 fn scope_prefix_for_kind(kind_opt: Option(Text)) : Result(Option(Text), Errors.CapError)
   case kind_opt
     None: Ok(None)
@@ -136,9 +163,20 @@ fn scope_prefix_for_kind(kind_opt: Option(Text)) : Result(Option(Text), Errors.C
   end
 end
 
+## The exact scopes of a kind with few resources, each searched on its own so the search stays
+## on the index's scope filter: the translations or the confessions, and none for other kinds.
+fn scopes_searched_one_by_one(catalog: List(Json), kind_prefix: Option(Text)) : List(Text)
+  kind = (kind_prefix or "").drop_suffix(":") or ""
+  return [] if kind != "translation" and kind != "confession"
+  PublicAction.of_kind(catalog, kind).filter_map(fn(r) r.text_at("id") end).map(fn(id)
+    "#{kind}:#{id}"
+  end)
+end
+
 fn hydrate_fts_hit(
   cenv: PublicAction.CorpusEnv,
   origin: Text,
+  needles: List(Text),
   hit: Fts.SearchHit
 ) : Option((Json, Envelope.Attribution, Text))
   doc_id = hit.doc_id
@@ -158,7 +196,7 @@ fn hydrate_fts_hit(
       Ok(None) | Error(_): return None
     end
     plain_v = Envelope.plain_runs(row.path("text") or Json.Array([]))
-    snip = excerpt_text(plain_v, 240)
+    snip = excerpt_around(plain_v, needles, 240)
     disp = Reference.format_passage(Reference.Passage(start: Reference.VerseRef(book: bk, chapter: ch, verse: vn), end_ref: Reference.VerseRef(book: bk, chapter: ch, verse: vn)))
     url = "#{origin}#{Books.passage_path(bk, ch, vn, bk, ch, vn)}"
     val = Json.Object({
@@ -190,7 +228,7 @@ fn hydrate_fts_hit(
     url = lnk.text_at("url") or "#{origin}/"
     paras = sec.list_at("paragraphs") or []
     txt = paras.map(fn(p) Envelope.plain_runs(p) end).join(" ")
-    snip = excerpt_text(txt, 260)
+    snip = excerpt_around(txt, needles, 260)
     val = Json.Object({
       "docId": Json.String(doc_id),
       "kind": Json.String("commentary"),
@@ -223,7 +261,7 @@ fn hydrate_fts_hit(
       None: ""
     end
     p_txt = (art.list_at("paragraphs") or []).map(fn(p) Envelope.plain_runs(p) end).join(" ")
-    snip = excerpt_text("#{q_txt}#{p_txt}", 260)
+    snip = excerpt_around("#{q_txt}#{p_txt}", needles, 260)
     val = Json.Object({
       "docId": Json.String(doc_id),
       "kind": Json.String("confession"),
@@ -317,9 +355,23 @@ fn handle_search_corpus(
   offset = try PublicAction.decode_cursor(cur_opt, cenv.release, "search_corpus")
 
   fetch_n = offset + limit + 1
-  hits = try Corpus.search_fts(cenv.store, q, fetch_n, and_mode?, scope_opt, kind_pref).map_error(
-    fn(m) Errors.CorpusUnavailable(message: m) end
-  )
+  prefix? = PublicAction.bool_param(args, "prefix", false)
+  scopes = if scope_opt == None: scopes_searched_one_by_one(cenv.catalog, kind_pref) else: []
+  var hits = []
+  if scopes.empty?
+    hits = try Corpus.search_fts(cenv.store, q, fetch_n, and_mode?, prefix?, scope_opt, kind_pref).map_error(
+      fn(m) Errors.CorpusUnavailable(message: m) end
+    )
+  else
+    for scope in scopes
+      found = try Corpus.search_fts(cenv.store, q, fetch_n, and_mode?, prefix?, Some(scope), None).map_error(
+        fn(m) Errors.CorpusUnavailable(message: m) end
+      )
+      hits = hits.concat(found)
+    end
+    hits = hits.sort_by(fn(h) h.doc_id end).sort_by_desc(fn(h) h.score end)
+  end
+  needles = snippet_needles(q)
   if offset > hits.size
     return Error(Errors.InvalidCursor(cursor: cur_opt or "", reason: "malformed"))
   end
@@ -329,7 +381,7 @@ fn handle_search_corpus(
   var items = []
   var cov_map = {}
   for h in page_hits
-    if hydrate_fts_hit(cenv, origin, h) is Some((val, attr, md))
+    if hydrate_fts_hit(cenv, origin, needles, h) is Some((val, attr, md))
       cov_map = cov_map.set(attr.resource_id, true)
       items = items.append(
         Envelope.EnvelopeItem(value: val, attribution: attr, markdown_body: md)
@@ -644,11 +696,7 @@ fn handle_study_passage(
       end
       l
   end
-  include_words? = case args.path("include_words")
-    Some(Json.Boolean(b)): b
-    Some(Json.String(s)): s.trim != "false"
-    Some(_) | None: true
-  end
+  include_words? = PublicAction.bool_param(args, "include_words", true)
 
   passages = try PublicAction.parse_passages(ref_str)
   spans = Reference.chapter_spans(passages)
@@ -969,4 +1017,17 @@ fn handle_get_lexicon_entries(
     ["No lexicon entry found for: #{missing.join(", ")}."]
   end
   Ok(PublicAction.make_result(items, resources, cenv.release, "#{origin}/", notes, None, None))
+end
+
+test "A search snippet opens a few words before the first match and marks where text was cut"
+  filler = "The apostle here proceeds to another head of doctrine and shows the order of it. "
+  long = "#{filler}#{filler}Whom he did predestinate, them he also called. #{filler}#{filler}#{filler}"
+  needles = snippet_needles("\"Predestination\" of it")
+  assert needles == ["predes"]
+  snippet = excerpt_around(long, needles, 120)
+  assert snippet.starts_with?("...") and snippet.ends_with?("...")
+  assert snippet.contains?("Whom he did predestinate")
+  assert snippet.char_count <= 126
+  assert excerpt_around(long, ["absent"], 40) == "The apostle here proceeds to another hea..."
+  assert excerpt_around("Predestinate.", needles, 120) == "Predestinate."
 end

@@ -26,6 +26,7 @@ decode_cursor,
 optional_trim,
 str_param,
 int_param,
+bool_param,
 make_result,
 public_spec,
 with_str_prop,
@@ -291,6 +292,16 @@ fn str_param(args: Json, key: Text) : Option(Text)
   case args.path(key)
     Some(Json.String(s)): optional_trim(Some(s))
     Some(_) | None: None
+  end
+end
+
+## Reads a boolean parameter given as JSON or as query text; anything but `false` counts as true
+## when `default` is true, and only `true` counts when it is false.
+fn bool_param(args: Json, key: Text, default: Bool) : Bool
+  case args.path(key)
+    Some(Json.Boolean(b)): b
+    Some(Json.String(s)): if default: s.trim != "false" else: s.trim == "true"
+    Some(_) | None: default
   end
 end
 

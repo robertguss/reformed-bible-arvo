@@ -401,6 +401,36 @@ test "All 4 v2 capabilities, 4 MCP prompts, and 2 MCP resources match parity cle
   )
   assert j_shb.text_at("items.0.value.kind") == Some("original-language")
 
+  j_whole = assert_surface_parity(
+    cenv,
+    client,
+    app,
+    "search_corpus",
+    Json.Object({"q": Json.String("god predest")}),
+    "/v1/search?q=god%20predest"
+  )
+  assert (j_whole.list_at("items") or []).empty?
+  j_prefix = assert_surface_parity(
+    cenv,
+    client,
+    app,
+    "search_corpus",
+    Json.Object({"q": Json.String("god predest"), "prefix": Json.Boolean(true)}),
+    "/v1/search?q=god%20predest&prefix=true"
+  )
+  assert j_prefix.text_at("items.0.value.ref") == Some("Rom.8.29")
+  assert (j_prefix.list_at("items") or []).size == 1
+
+  j_kind = assert_surface_parity(
+    cenv,
+    client,
+    app,
+    "search_corpus",
+    Json.Object({"q": Json.String("christ jesus"), "kind": Json.String("confession")}),
+    "/v1/search?q=christ%20jesus&kind=confession"
+  )
+  assert (j_kind.list_at("items") or []).map(fn(i) i.text_at("value.ref") or "" end) == ["HC Q1"]
+
   # 2. find_word_occurrences (by Strong's and by lemma)
   j_c1 = assert_surface_parity(
     cenv,

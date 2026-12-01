@@ -37,6 +37,8 @@ use Json
 use Modb
 use Modb.Fts
 
+prefix_expansions = 8
+
 ## Default relative path to the Phase 2 packed corpus inside the app data root.
 fn default_corpus_path() : Text
   "dist/corpus.modb"
@@ -371,35 +373,45 @@ fn read_locus_top(store: Modb.Store, locus: Text, limit: Int) : Result(List(Json
   Ok(rows.map(fn(r) r.1 end))
 end
 
-## Searches the unified FTS v2 `__fts:corpus` index with optional exact scope or scope prefix filter.
+## Searches the unified FTS v2 `__fts:corpus` index. `prefix?` also matches the
+## `prefix_expansions` most frequent indexed words that start with the last term.
+## `exact_scope` uses the index's own scope filter and stays fast for common words;
+## `scope_prefix` checks every hit and does not.
 fn search_fts(
   store: Modb.Store,
   query: Text,
   limit: Int,
   and_mode?: Bool,
+  prefix?: Bool,
   exact_scope: Option(Text),
   scope_prefix: Option(Text)
 ) : Result(List(Fts.SearchHit), Text)
-  idx = Fts.index("corpus")
-  opts = Fts.SearchOptions(limit: limit, prefix_last_term?: false, required_scope: exact_scope)
+  base = Fts.index("corpus")
+  idx = Fts.FtsIndex(
+    prefix: base.prefix,
+    config: Fts.FtsConfig(
+      k1: base.config.k1,
+      b: base.config.b,
+      max_prefix_expansions: prefix_expansions,
+      max_token_bytes: base.config.max_token_bytes
+    ),
+    analyzer: base.analyzer,
+    store_positions?: base.store_positions?
+  )
+  opts = Fts.SearchOptions(limit: limit, prefix_last_term?: prefix?, required_scope: exact_scope)
   smode = if and_mode?: Fts.MatchAnd else: Fts.MatchOr
-  case scope_prefix
-    None:
-      Fts.search_v2(store, idx, query, opts, smode).map_error(fn(e) Fts.to_text(e) end)
-    Some(pref):
-      if pref.empty?
-        Fts.search_v2(store, idx, query, opts, smode).map_error(fn(e) Fts.to_text(e) end)
-      else
-        Fts.search_filtered_v2(
-          store,
-          idx,
-          query,
-          opts,
-          smode,
-          fn(_doc_id, sc) sc.starts_with?(pref) end
-        ).map_error(fn(e) Fts.to_text(e) end)
-      end
+  kind = scope_prefix or ""
+  if kind.empty?
+    return Fts.search_v2(store, idx, query, opts, smode).map_error(fn(e) Fts.to_text(e) end)
   end
+  Fts.search_filtered_v2(
+    store,
+    idx,
+    query,
+    opts,
+    smode,
+    fn(_doc_id, sc) sc.starts_with?(kind) end
+  ).map_error(fn(e) Fts.to_text(e) end)
 end
 
 ## Returns indexed FTS document count in `__fts:corpus`.
