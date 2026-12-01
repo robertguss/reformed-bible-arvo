@@ -1,4 +1,5 @@
 import { DEFAULT_TRANSLATION } from "./books";
+import { PANELS, type PanelId, sanitizePanels } from "./panels";
 
 const KEY = "reformed-bible:prefs:v1";
 
@@ -7,9 +8,20 @@ export const FONT_STEPS = 5;
 export interface Prefs {
   translation: string;
   fontStep: number;
+  panels: PanelId[];
+  position: string | null;
 }
 
-const DEFAULTS: Prefs = { translation: DEFAULT_TRANSLATION, fontStep: 1 };
+const DEFAULTS: Prefs = {
+  translation: DEFAULT_TRANSLATION,
+  fontStep: 1,
+  panels: [...PANELS],
+  position: null,
+};
+
+function sanitizePosition(value: unknown): string | null {
+  return typeof value === "string" && /^\/[a-z0-9]/.test(value) ? value : null;
+}
 
 type Store = Pick<Storage, "getItem" | "setItem">;
 
@@ -29,6 +41,8 @@ export function loadPrefs(store: Store | null = browserStore()): Prefs {
     return {
       translation: typeof saved.translation === "string" ? saved.translation : DEFAULTS.translation,
       fontStep: Math.min(FONT_STEPS - 1, Math.max(0, fontStep)),
+      panels: sanitizePanels(saved.panels),
+      position: sanitizePosition(saved.position),
     };
   } catch {
     return DEFAULTS;

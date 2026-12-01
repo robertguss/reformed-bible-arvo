@@ -1,8 +1,9 @@
 import { Link, router } from "@inertiajs/react";
 import { type FormEvent, useState } from "react";
 import { ApiError, getJson } from "../api";
-import { type Book, chapterPath, passageLabel, pathnameOf, withQuery } from "../lib/books";
+import { type Book, chapterPath, passageLabel, pathnameOf } from "../lib/books";
 import type { ResolvedReference } from "../types";
+import { useLink } from "./view";
 
 interface Suggestion {
   start: { book: string; chapter: number; verse: number };
@@ -14,7 +15,7 @@ interface Failure {
   suggestion?: { label: string; path: string };
 }
 
-function failureOf(input: string, error: unknown, books: Book[], translation: string): Failure {
+function failureOf(input: string, error: unknown, books: Book[]): Failure {
   if (!(error instanceof ApiError) || error.tag !== "InvalidReference") {
     return { message: "Something went wrong looking that up. Try again." };
   }
@@ -30,12 +31,13 @@ function failureOf(input: string, error: unknown, books: Book[], translation: st
     message,
     suggestion: {
       label: passageLabel(book, chapter, selection),
-      path: withQuery(chapterPath(book, chapter, selection), { t: translation }),
+      path: chapterPath(book, chapter, selection),
     },
   };
 }
 
-export function ReferenceBox({ books, translation }: { books: Book[]; translation: string }) {
+export function ReferenceBox({ books }: { books: Book[] }) {
+  const link = useLink();
   const [input, setInput] = useState("");
   const [failure, setFailure] = useState<Failure | null>(null);
 
@@ -47,9 +49,9 @@ export function ReferenceBox({ books, translation }: { books: Book[]; translatio
       const result = await getJson<ResolvedReference>("/v1/references/resolve", { q: query });
       setFailure(null);
       setInput("");
-      router.visit(withQuery(pathnameOf(result.items[0].value.url), { t: translation }));
+      router.visit(link(pathnameOf(result.items[0].value.url)));
     } catch (error) {
-      setFailure(failureOf(query, error, books, translation));
+      setFailure(failureOf(query, error, books));
     }
   }
 
@@ -73,7 +75,7 @@ export function ReferenceBox({ books, translation }: { books: Book[]; translatio
         <p role="alert" className="reference-error">
           {failure.message}{" "}
           {failure.suggestion ? (
-            <Link href={failure.suggestion.path} onClick={() => setFailure(null)}>
+            <Link href={link(failure.suggestion.path)} onClick={() => setFailure(null)}>
               Open {failure.suggestion.label}
             </Link>
           ) : null}

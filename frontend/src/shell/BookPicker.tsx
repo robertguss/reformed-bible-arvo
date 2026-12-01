@@ -1,17 +1,18 @@
 import { Link } from "@inertiajs/react";
 import { useState } from "react";
-import { type Book, chapterPath, withQuery } from "../lib/books";
+import { type Book, chapterPath } from "../lib/books";
 import { Dialog } from "./Dialog";
+import { useLink } from "./view";
 
 interface Props {
   open: boolean;
   onClose: () => void;
   books: Book[];
   current: Book;
-  translation: string;
 }
 
-export function BookPicker({ open, onClose, books, current, translation }: Props) {
+export function BookPicker({ open, onClose, books, current }: Props) {
+  const link = useLink();
   const [chosen, setChosen] = useState<Book | null>(null);
   const book = chosen ?? current;
   const close = () => {
@@ -31,7 +32,7 @@ export function BookPicker({ open, onClose, books, current, translation }: Props
         {book.chapters.map((_, index) => (
           <li key={index}>
             <Link
-              href={withQuery(chapterPath(book, index + 1), { t: translation })}
+              href={link(chapterPath(book, index + 1))}
               onClick={close}
               className="chapter-cell"
             >

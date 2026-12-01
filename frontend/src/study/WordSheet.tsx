@@ -1,16 +1,16 @@
 import { Link } from "@inertiajs/react";
 import { useEffect, useState } from "react";
 import { getJson } from "../api";
-import { type Source, pathnameOf, withQuery } from "../lib/books";
+import { type Source, pathnameOf } from "../lib/books";
 import { Attribution } from "../shell/Attribution";
 import { Dialog } from "../shell/Dialog";
+import { useLink } from "../shell/view";
 import type { Concordance, LexiconEntry, Occurrence, Study } from "../types";
 
 interface Props {
   code: string | null;
   study: Study;
   sources: Source[];
-  translation: string;
   onClose: () => void;
 }
 
@@ -49,7 +49,8 @@ async function load(code: string, study: Study): Promise<Loaded> {
   };
 }
 
-export function WordSheet({ code, study, sources, translation, onClose }: Props) {
+export function WordSheet({ code, study, sources, onClose }: Props) {
+  const link = useLink();
   const [state, setState] = useState<State>({ status: "loading" });
   const [attempt, setAttempt] = useState(0);
 
@@ -149,7 +150,7 @@ export function WordSheet({ code, study, sources, translation, onClose }: Props)
               {state.occurrences.map((occurrence, index) => (
                 <li key={`${occurrence.ref}-${index}`}>
                   <Link
-                    href={withQuery(pathnameOf(occurrence.url), { t: translation })}
+                    href={link(pathnameOf(occurrence.url))}
                     className="font-sans text-sm font-semibold"
                   >
                     {occurrence.display}

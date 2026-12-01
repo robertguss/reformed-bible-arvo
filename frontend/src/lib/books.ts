@@ -27,10 +27,19 @@ export function passageLabel(book: Book, chapter: number, selection?: Selection 
     : `${base}:${selection.from}-${selection.to}`;
 }
 
-export function withQuery(path: string, query: { t?: string; w?: string }): string {
+export interface View {
+  t?: string;
+  c?: string;
+  p?: string;
+  w?: string;
+}
+
+export function withQuery(path: string, view: View): string {
   const params = new URLSearchParams();
-  if (query.t && query.t !== DEFAULT_TRANSLATION) params.set("t", query.t);
-  if (query.w) params.set("w", query.w);
+  if (view.t && view.t !== DEFAULT_TRANSLATION) params.set("t", view.t);
+  if (view.c) params.set("c", view.c);
+  if (view.p) params.set("p", view.p);
+  if (view.w) params.set("w", view.w);
   return params.size > 0 ? `${path}?${params}` : path;
 }
 

@@ -83,12 +83,17 @@ async function run(browser, viewport) {
     }
   };
 
+  const showPanel = async (title) => {
+    if (tag === "mobile") await page.locator(".dock-tab", { hasText: title }).click();
+  };
+
   await scenario("a verse URL opens with the verse highlighted and its words shown", async () => {
     await page.goto(`${base}/romans/8/28`, { waitUntil: "networkidle" });
     await page.waitForSelector("#v28.selected");
     if (!(await page.title()).startsWith("Romans 8:28")) throw new Error(`title ${await page.title()}`);
-    await page.locator(".word-surface", { hasText: "θεὸν" }).first().waitFor();
     await capture("reader");
+    await showPanel("Original language");
+    await page.locator(".word-surface", { hasText: "θεὸν" }).first().waitFor();
   });
 
   await scenario("clicking a verse moves the selection, the URL and the words", async () => {
@@ -157,6 +162,7 @@ async function run(browser, viewport) {
     await page.locator("#reference").fill("gen 1:1");
     await page.getByRole("button", { name: "Go", exact: true }).click();
     await page.waitForURL(/\/genesis\/1\/1$/);
+    await showPanel("Original language");
     await page.locator('.word-list[dir="rtl"] .word-surface[lang="he"]').first().waitFor();
   });
 
@@ -166,6 +172,108 @@ async function run(browser, viewport) {
     await page.getByRole("alert").getByRole("link", { name: "Open Romans 16" }).click();
     await page.waitForURL(/\/romans\/16$/);
   });
+
+  await scenario("commentary opens on the default commentator, pages, and switches to another", async () => {
+    await page.goto(`${base}/romans/8/28-39`, { waitUntil: "networkidle" });
+    await showPanel("Commentary");
+    const panel = page.locator("section.panel", { has: page.getByRole("heading", { name: "Commentary" }) });
+    await panel.getByRole("button", { name: "John Calvin", pressed: true }).waitFor();
+    await panel.locator("article.entry").getByRole("link", { name: "Romans 8:28" }).waitFor();
+    const before = await panel.locator("article.entry").count();
+    await panel.getByRole("button", { name: "Show more" }).click();
+    await page.waitForFunction(
+      (count) => document.querySelectorAll("section.panel article.entry").length > count,
+      before,
+    );
+    await panel.getByRole("button", { name: "Matthew Henry" }).click();
+    await page.waitForURL(/c=matthew-henry/);
+    await panel.getByRole("button", { name: "Matthew Henry", pressed: true }).waitFor();
+    await panel.locator("article.entry").getByRole("link", { name: "Romans 8:26-28" }).waitFor();
+    await capture("commentary");
+    await page.goto(`${base}/romans/8/28?c=matthew-henry`, { waitUntil: "networkidle" });
+  });
+
+  await scenario("confessions citing the verse are listed with their text", async () => {
+    await showPanel("Confessions");
+    const panel = page.locator("section.panel", { has: page.getByRole("heading", { name: "Confessions" }) });
+    await panel.getByRole("link", { name: "HC Q1" }).waitFor();
+    await panel.getByText("What is thy only comfort in life and in death?").waitFor();
+    await panel.getByRole("link", { name: "WCF 5.7" }).waitFor();
+  });
+
+  await scenario("cross-references preview in place and page through all of them", async () => {
+    await showPanel("Cross-references");
+    const panel = page.locator("section.panel", {
+      has: page.getByRole("heading", { name: "Cross-references" }),
+    });
+    await panel.getByRole("button", { name: "Preview 1 Peter 5:10" }).click();
+    await panel.getByText("after you have suffered for a little while", { exact: false }).waitFor();
+    if ((await panel.locator(".xrefs > li").count()) !== 25) throw new Error("expected 25 on the first page");
+    await panel.getByRole("button", { name: "Show more" }).click();
+    await page.waitForFunction(() => document.querySelectorAll(".xrefs > li").length === 43);
+    await capture("cross-references");
+  });
+
+  await scenario("a second translation sits beside the first and follows to the next chapter", async () => {
+    await page.getByRole("button", { name: "Compare" }).click();
+    await page.getByRole("checkbox", { name: /King James Version/ }).click();
+    await page.waitForURL(/p=kjv/);
+    await page.getByRole("button", { name: "Close" }).click();
+    const row = page.locator("#v28.verse-row");
+    await row.getByText("God works all things together", { exact: false }).waitFor();
+    await row.getByText("all things work together for good", { exact: false }).waitFor();
+    await capture("compare");
+    await page.getByRole("link", { name: "Next chapter" }).click();
+    await page.waitForURL(/\/romans\/9\?c=matthew-henry&p=kjv/);
+    await page.locator("#v1.verse-row").waitFor();
+    await page.getByRole("button", { name: "Compare" }).click();
+    await page.getByRole("checkbox", { name: /King James Version/ }).click();
+    await page.waitForURL((url) => !url.search.includes("p="));
+    await page.getByRole("button", { name: "Close" }).click();
+  });
+
+  await scenario("panels can be removed, added and reordered, and the layout is remembered", async () => {
+    await page.goto(`${base}/romans/8/28`, { waitUntil: "networkidle" });
+    const headings = () => page.locator("section.panel .panel-heading").allInnerTexts();
+    await page.getByRole("button", { name: "Remove Commentary" }).click();
+    await showPanel("Confessions");
+    await page.getByRole("button", { name: "Move Confessions up" }).click();
+    const expected = ["CONFESSIONS", "ORIGINAL LANGUAGE", "CROSS-REFERENCES"];
+    const same = (a) => a.map((t) => t.toUpperCase()).join() === expected.join();
+    if (!same(await headings())) throw new Error(`order ${await headings()}`);
+    await page.reload({ waitUntil: "networkidle" });
+    if (!same(await headings())) throw new Error(`order after reload ${await headings()}`);
+    await page.locator(".panel-add").getByRole("button", { name: "Commentary" }).click();
+    await showPanel("Commentary");
+    await page.getByRole("button", { name: "Move Commentary up" }).click();
+    await page.getByRole("button", { name: "Move Commentary up" }).click();
+    await page.getByRole("button", { name: "Move Commentary up" }).click();
+    await showPanel("Confessions");
+    await page.getByRole("button", { name: "Move Confessions down" }).click();
+    const restored = (await headings()).map((t) => t.toUpperCase()).join();
+    if (restored !== "COMMENTARY,ORIGINAL LANGUAGE,CONFESSIONS,CROSS-REFERENCES") {
+      throw new Error(`restored order ${restored}`);
+    }
+  });
+
+  await scenario("the home page resumes the last reading position", async () => {
+    await page.goto(`${base}/psalms/23/4`, { waitUntil: "networkidle" });
+    await page.goto(`${base}/`, { waitUntil: "networkidle" });
+    await page.waitForURL(/\/psalms\/23\/4/);
+    await page.waitForSelector("#v4.selected");
+  });
+
+  if (tag === "mobile") {
+    await scenario("on a phone the study column is a dock showing one panel at a time", async () => {
+      await page.goto(`${base}/romans/8/28`, { waitUntil: "networkidle" });
+      await page.locator(".dock-tab", { hasText: "Confessions" }).click();
+      await page.getByRole("link", { name: "HC Q1" }).waitFor();
+      if ((await page.locator("section.panel:visible").count()) !== 1) {
+        throw new Error("expected one visible panel");
+      }
+      await capture("dock");
+    });
+  }
 
   await scenario("text size changes and is remembered", async () => {
     await page.getByRole("button", { name: "Larger text" }).click();

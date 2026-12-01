@@ -63,6 +63,10 @@ fn export_fixtures(files: Files, env: Env) : Result(Int, Text)
       Pages.chapter_verses(fixture_request("/romans/8/28"), rf, env, "romans", "8", "28")
     ),
     ("Chapter/genesis_1", Pages.chapter(fixture_request("/genesis/1"), rf, env, "genesis", "1")),
+    (
+      "Chapter/john_3_16_compare",
+      Pages.chapter_verses(fixture_request("/john/3/16?t=kjv&p=bsb,web"), rf, env, "john", "3", "16")
+    ),
     ("NotFound/unknown_book", Pages.chapter(fixture_request("/nowhere/1"), rf, env, "nowhere", "1"))
   ]
   for folder in [".arvo", ".arvo/fixtures", ".arvo/fixtures/Chapter", ".arvo/fixtures/NotFound"]

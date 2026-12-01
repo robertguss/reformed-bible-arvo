@@ -77,3 +77,73 @@ export interface Concordance {
   };
   occurrences: Occurrence[];
 }
+
+export type Paragraph = TextRun[];
+
+export interface PassageLink {
+  osis: string;
+  display: string;
+  url: string;
+}
+
+export interface CommentarySection {
+  ref: string;
+  display: string;
+  url: string;
+  parallels?: PassageLink[];
+  part?: { index: number; of: number };
+  paragraphs: Paragraph[];
+  notes: Paragraph[];
+}
+
+export interface Commentary {
+  work: string | null;
+  available: { resourceId: string; sections: number; hasParallels: boolean }[];
+  sections: CommentarySection[];
+  cursor: string | null;
+}
+
+export interface ConfessionArticle {
+  confession: string;
+  abbreviation: string;
+  articleId: string;
+  citation: string;
+  label: string;
+  division: string;
+  url: string;
+  question?: Paragraph;
+  paragraphs: Paragraph[];
+  proofs?: { label?: string; wholeArticle?: boolean; refs: PassageLink[] }[];
+}
+
+export interface Confessions {
+  articles: ConfessionArticle[];
+  total: number;
+}
+
+export interface CrossReference {
+  from: string;
+  target: string;
+  display: string;
+  url: string;
+  votes: number;
+}
+
+export interface CrossReferences {
+  items: CrossReference[];
+  total: number;
+  cursor: string | null;
+}
+
+export interface Column {
+  id: string;
+  verses: VerseRow[];
+}
+
+export interface PassageVerse {
+  osis: string;
+  verse: number;
+  text?: TextRun[];
+  absent?: boolean;
+  note?: string;
+}

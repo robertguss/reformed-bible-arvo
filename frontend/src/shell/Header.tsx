@@ -6,11 +6,12 @@ import {
   type Source,
   adjacentChapter,
   chapterPath,
-  withQuery,
 } from "../lib/books";
 import { FONT_STEPS } from "../lib/prefs";
 import { BookPicker } from "./BookPicker";
+import { ComparePicker } from "./ComparePicker";
 import { ReferenceBox } from "./ReferenceBox";
+import { useLink } from "./view";
 
 interface Props {
   books: Book[];
@@ -18,23 +19,27 @@ interface Props {
   book: Book;
   chapter: number;
   translation: string;
+  compare: string[];
   fontStep: number;
   onTranslation: (id: string) => void;
+  onCompare: (ids: string[]) => void;
   onFontStep: (step: number) => void;
 }
 
 export function Header(props: Props) {
   const { books, book, chapter, translation, fontStep } = props;
   const [picking, setPicking] = useState(false);
+  const [comparing, setComparing] = useState(false);
+  const link = useLink();
   const translations = props.sources.filter((s) => s.kind === "translation" && s.active);
   const previous = adjacentChapter(books, book, chapter, -1);
   const next = adjacentChapter(books, book, chapter, 1);
   const linkTo = (target: { book: Book; chapter: number }) =>
-    withQuery(chapterPath(target.book, target.chapter), { t: translation });
+    link(chapterPath(target.book, target.chapter));
 
   return (
     <header className="app-header">
-      <Link href={withQuery("/", { t: translation })} className="site-name">
+      <Link href={link("/")} className="site-name">
         {SITE_NAME}
       </Link>
       <nav aria-label="Chapter" className="flex items-center gap-1">
@@ -57,7 +62,7 @@ export function Header(props: Props) {
           </Link>
         ) : null}
       </nav>
-      <ReferenceBox books={books} translation={translation} />
+      <ReferenceBox books={books} />
       <div className="ml-auto flex items-center gap-1">
         <label htmlFor="translation" className="sr-only">
           Translation
@@ -74,6 +79,15 @@ export function Header(props: Props) {
             </option>
           ))}
         </select>
+        <button
+          type="button"
+          className="btn"
+          aria-haspopup="dialog"
+          aria-pressed={props.compare.length > 0}
+          onClick={() => setComparing(true)}
+        >
+          Compare
+        </button>
         <button
           type="button"
           className="btn"
@@ -98,7 +112,14 @@ export function Header(props: Props) {
         onClose={() => setPicking(false)}
         books={books}
         current={book}
-        translation={translation}
+      />
+      <ComparePicker
+        open={comparing}
+        onClose={() => setComparing(false)}
+        translations={translations}
+        primary={translation}
+        compare={props.compare}
+        onCompare={props.onCompare}
       />
     </header>
   );

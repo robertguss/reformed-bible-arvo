@@ -1,7 +1,9 @@
 import { describe, expect, it } from "vitest";
+import { addPanel, movePanel, removePanel } from "../lib/panels";
 import { loadPrefs, savePrefs } from "../lib/prefs";
 
-const DEFAULTS = { translation: "bsb", fontStep: 1 };
+const ALL_PANELS = ["commentary", "words", "confessions", "crossReferences"];
+const DEFAULTS = { translation: "bsb", fontStep: 1, panels: ALL_PANELS, position: null };
 
 function memoryStore(initial: string | null = null) {
   let value = initial;
@@ -12,6 +14,8 @@ function memoryStore(initial: string | null = null) {
     },
   };
 }
+
+const saved = (value: unknown) => memoryStore(JSON.stringify(value));
 
 const blocked = {
   getItem: () => {
@@ -25,8 +29,14 @@ const blocked = {
 describe("reader preferences", () => {
   it("round-trips through storage", () => {
     const store = memoryStore();
-    savePrefs({ translation: "kjv", fontStep: 3 }, store);
-    expect(loadPrefs(store)).toEqual({ translation: "kjv", fontStep: 3 });
+    const prefs = {
+      translation: "kjv",
+      fontStep: 3,
+      panels: ["words" as const, "commentary" as const],
+      position: "/romans/8/28?t=kjv",
+    };
+    savePrefs(prefs, store);
+    expect(loadPrefs(store)).toEqual(prefs);
   });
 
   it("falls back to defaults when storage is empty, corrupt, blocked or missing", () => {
@@ -35,13 +45,50 @@ describe("reader preferences", () => {
     expect(loadPrefs(memoryStore("42"))).toEqual(DEFAULTS);
     expect(loadPrefs(blocked)).toEqual(DEFAULTS);
     expect(loadPrefs(null)).toEqual(DEFAULTS);
-    expect(() => savePrefs(DEFAULTS, blocked)).not.toThrow();
+    expect(() => savePrefs(DEFAULTS as never, blocked)).not.toThrow();
   });
 
   it("repairs bad fields instead of trusting them", () => {
-    const saved = JSON.stringify({ translation: 7, fontStep: 99 });
-    expect(loadPrefs(memoryStore(saved))).toEqual({ translation: "bsb", fontStep: 4 });
-    expect(loadPrefs(memoryStore(JSON.stringify({ fontStep: -2 }))).fontStep).toBe(0);
-    expect(loadPrefs(memoryStore(JSON.stringify({ fontStep: "big" }))).fontStep).toBe(1);
+    expect(loadPrefs(saved({ translation: 7, fontStep: 99 }))).toMatchObject({
+      translation: "bsb",
+      fontStep: 4,
+    });
+    expect(loadPrefs(saved({ fontStep: -2 })).fontStep).toBe(0);
+    expect(loadPrefs(saved({ fontStep: "big" })).fontStep).toBe(1);
+  });
+
+  it("keeps a chosen layout, even an empty one, and drops unknown or repeated panels", () => {
+    expect(loadPrefs(saved({ panels: [] })).panels).toEqual([]);
+    expect(loadPrefs(saved({ panels: ["words", "notes", "words", "commentary"] })).panels).toEqual([
+      "words",
+      "commentary",
+    ]);
+    expect(loadPrefs(saved({ panels: "words" })).panels).toEqual(ALL_PANELS);
+  });
+
+  it("only resumes a reading position on this site", () => {
+    expect(loadPrefs(saved({ position: "/psalms/23" })).position).toBe("/psalms/23");
+    expect(loadPrefs(saved({ position: "//evil.example/romans" })).position).toBeNull();
+    expect(loadPrefs(saved({ position: "https://evil.example" })).position).toBeNull();
+    expect(loadPrefs(saved({ position: "/" })).position).toBeNull();
+  });
+});
+
+describe("study panel layout", () => {
+  it("moves a panel one place and leaves the ends alone", () => {
+    expect(movePanel(["commentary", "words", "confessions"], "words", -1)).toEqual([
+      "words",
+      "commentary",
+      "confessions",
+    ]);
+    expect(movePanel(["commentary", "words"], "words", 1)).toEqual(["commentary", "words"]);
+    expect(movePanel(["commentary", "words"], "commentary", -1)).toEqual(["commentary", "words"]);
+    expect(movePanel(["commentary"], "words", 1)).toEqual(["commentary"]);
+  });
+
+  it("adds a panel once and removes it", () => {
+    expect(addPanel(["words"], "confessions")).toEqual(["words", "confessions"]);
+    expect(addPanel(["words"], "words")).toEqual(["words"]);
+    expect(removePanel(["words", "confessions"], "words")).toEqual(["confessions"]);
   });
 });

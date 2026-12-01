@@ -4,28 +4,58 @@ import type { ChapterPageProps } from "../arvo.gen";
 import {
   SITE_NAME,
   type Selection,
+  type View,
   chapterPath,
   extendSelection,
   passageLabel,
   withQuery,
 } from "../lib/books";
-import { loadPrefs, savePrefs } from "../lib/prefs";
+import type { PanelId } from "../lib/panels";
+import { type Prefs, loadPrefs, savePrefs } from "../lib/prefs";
 import { Reader } from "../reader/Reader";
 import { Header } from "../shell/Header";
+import { ViewProvider } from "../shell/view";
+import { CommentaryPanel } from "../study/CommentaryPanel";
+import { ConfessionsPanel } from "../study/ConfessionsPanel";
+import { CrossReferencesPanel } from "../study/CrossReferencesPanel";
+import { StudyColumn } from "../study/StudyColumn";
 import { WordSheet } from "../study/WordSheet";
 import { WordsPanel } from "../study/WordsPanel";
-import type { Study, VerseRow } from "../types";
+import type { Column, Commentary, Confessions, CrossReferences, Study, VerseRow } from "../types";
 
-const SELECTION_PROPS = ["from_verse", "to_verse", "highlight", "study"];
+const SELECTION_PROPS = [
+  "from_verse",
+  "to_verse",
+  "highlight",
+  "study",
+  "commentary",
+  "confessions",
+  "cross_references",
+];
+const IN_PLACE = { replace: true, preserveScroll: true, preserveState: true };
 
 export default function Chapter(props: ChapterPageProps) {
   const book = props.books.find((b) => b.id === props.book)!;
-  const verses = props.verses as VerseRow[];
   const study = props.study as Study;
-  const query = new URLSearchParams(usePage().url.split("?")[1] ?? "");
+  const commentary = props.commentary as Commentary;
+  const url = usePage().url;
+  const query = new URLSearchParams(url.split("?")[1] ?? "");
   const word = query.get("w");
+  const compare = (props.parallels as Column[]).map((column) => column.id);
+  const view: View = {
+    t: props.translation,
+    c: query.get("c") ?? undefined,
+    p: compare.join(",") || undefined,
+  };
 
   const [prefs, setPrefs] = useState(loadPrefs);
+  const update = (patch: Partial<Prefs>) =>
+    setPrefs((previous) => {
+      const next = { ...previous, ...patch };
+      savePrefs(next);
+      return next;
+    });
+
   const served: Selection | null = props.highlight
     ? { from: props.from_verse, to: props.to_verse }
     : null;
@@ -44,71 +74,63 @@ export default function Chapter(props: ChapterPageProps) {
 
   const path = (target: Selection | null) => chapterPath(book, props.chapter, target);
 
+  useEffect(() => {
+    if (url.split("?")[0] !== "/") update({ position: withQuery(path(served), view) });
+  }, [url]);
+
   function select(verse: number, extend: boolean) {
     const next = extendSelection(selection, verse, extend);
     setSelection(next);
-    router.visit(withQuery(path(next), { t: props.translation }), {
-      only: SELECTION_PROPS,
-      replace: true,
-      preserveScroll: true,
-      preserveState: true,
-    });
+    router.visit(withQuery(path(next), view), { only: SELECTION_PROPS, ...IN_PLACE });
   }
 
   function changeTranslation(id: string) {
-    const next = { ...prefs, translation: id };
-    setPrefs(next);
-    savePrefs(next);
-    router.visit(withQuery(path(selection), { t: id, w: word ?? undefined }), {
-      only: ["verses", "translation"],
-      replace: true,
-      preserveScroll: true,
-      preserveState: true,
+    update({ translation: id });
+    router.visit(withQuery(path(selection), { ...view, t: id, w: word ?? undefined }), {
+      only: ["verses", "translation", "parallels"],
+      ...IN_PLACE,
     });
   }
 
-  function changeFontStep(fontStep: number) {
-    const next = { ...prefs, fontStep };
-    setPrefs(next);
-    savePrefs(next);
+  function changeCompare(ids: string[]) {
+    router.visit(withQuery(path(selection), { ...view, p: ids.join(",") || undefined }), {
+      only: ["parallels"],
+      ...IN_PLACE,
+    });
+  }
+
+  function changeCommentator(id: string) {
+    router.visit(withQuery(path(selection), { ...view, c: id }), { only: ["commentary"], ...IN_PLACE });
   }
 
   function openWord(code: string | null) {
     router.replace({
-      url: withQuery(path(selection), { t: props.translation, w: code ?? undefined }),
+      url: withQuery(path(selection), { ...view, w: code ?? undefined }),
       preserveScroll: true,
       preserveState: true,
     });
   }
 
-  return (
-    <div className="app">
-      <Head title={`${passageLabel(book, props.chapter, selection)} — ${SITE_NAME}`} />
-      <Header
-        books={props.books}
-        sources={props.sources}
-        book={book}
-        chapter={props.chapter}
-        translation={props.translation}
-        fontStep={prefs.fontStep}
-        onTranslation={changeTranslation}
-        onFontStep={changeFontStep}
-      />
-      <div className="workbench">
-        <main className="text-pane">
-          <Reader
-            title={`${book.chapter_name} ${props.chapter}`}
-            verses={verses}
-            selection={selection}
-            fontStep={prefs.fontStep}
-            source={props.sources.find((s) => s.id === props.translation)}
-            onSelect={select}
+  const studied = selection ?? { from: 1, to: 1 };
+  const passage = passageLabel(book, props.chapter, studied);
+  const reference = `${book.name} ${props.chapter}:${studied.from}${
+    studied.to > studied.from ? `-${studied.to}` : ""
+  }`;
+
+  function panel(id: PanelId) {
+    switch (id) {
+      case "commentary":
+        return (
+          <CommentaryPanel
+            key={`${commentary.work}|${reference}`}
+            commentary={commentary}
+            passage={reference}
+            sources={props.sources}
+            onWork={changeCommentator}
           />
-        </main>
-        <aside className="study-pane" aria-label="Study tools">
-          <h2 className="panel-heading">
-            Original language · {passageLabel(book, props.chapter, selection ?? { from: 1, to: 1 })}
-          </h2>
+        );
+      case "words":
+        return (
           <WordsPanel
             book={book}
             chapter={props.chapter}
@@ -116,15 +138,68 @@ export default function Chapter(props: ChapterPageProps) {
             sources={props.sources}
             onOpenWord={openWord}
           />
-        </aside>
+        );
+      case "confessions":
+        return (
+          <ConfessionsPanel
+            key={reference}
+            confessions={props.confessions as Confessions}
+            passage={reference}
+            sources={props.sources}
+          />
+        );
+      case "crossReferences":
+        return (
+          <CrossReferencesPanel
+            key={reference}
+            crossReferences={props.cross_references as CrossReferences}
+            passage={reference}
+            sources={props.sources}
+            translation={props.translation}
+          />
+        );
+    }
+  }
+
+  return (
+    <ViewProvider value={view}>
+      <div className="app">
+        <Head title={`${passageLabel(book, props.chapter, selection)} — ${SITE_NAME}`} />
+        <Header
+          books={props.books}
+          sources={props.sources}
+          book={book}
+          chapter={props.chapter}
+          translation={props.translation}
+          compare={compare}
+          fontStep={prefs.fontStep}
+          onTranslation={changeTranslation}
+          onCompare={changeCompare}
+          onFontStep={(fontStep) => update({ fontStep })}
+        />
+        <div className="workbench">
+          <main className="text-pane">
+            <Reader
+              title={`${book.chapter_name} ${props.chapter}`}
+              columns={[
+                { id: props.translation, verses: props.verses as VerseRow[] },
+                ...(props.parallels as Column[]),
+              ]}
+              selection={selection}
+              fontStep={prefs.fontStep}
+              sources={props.sources}
+              onSelect={select}
+            />
+          </main>
+          <StudyColumn
+            panels={prefs.panels}
+            passage={passage}
+            onPanels={(panels) => update({ panels })}
+            render={panel}
+          />
+        </div>
+        <WordSheet code={word} study={study} sources={props.sources} onClose={() => openWord(null)} />
       </div>
-      <WordSheet
-        code={word}
-        study={study}
-        sources={props.sources}
-        translation={props.translation}
-        onClose={() => openWord(null)}
-      />
-    </div>
+    </ViewProvider>
   );
 }
