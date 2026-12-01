@@ -98,6 +98,7 @@
   .study-pane {
     min-height: 0;
     overflow-y: auto;
+    position: relative;
   }
   .study-pane {
     background: var(--color-panel);

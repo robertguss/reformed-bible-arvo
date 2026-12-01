@@ -328,10 +328,13 @@ async function run(browser, viewport) {
     await capture("not-found");
   });
 
-  await scenario("the page never scrolls sideways", async () => {
-    await page.goto(`${base}/psalms/119`, { waitUntil: "networkidle" });
-    const overflow = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
-    if (overflow > 0) throw new Error(`overflows by ${overflow}px`);
+  await scenario("the text and the study column scroll on their own, never the page", async () => {
+    await page.goto(`${base}/psalms/119/100`, { waitUntil: "networkidle" });
+    const [wide, tall] = await page.evaluate(() => [
+      document.documentElement.scrollWidth - window.innerWidth,
+      document.documentElement.scrollHeight - window.innerHeight,
+    ]);
+    if (wide > 0 || tall > 0) throw new Error(`page overflows by ${wide}px across, ${tall}px down`);
   });
 
   await context.close();

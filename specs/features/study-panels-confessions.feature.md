@@ -114,3 +114,4 @@ Feature: Study panels and confessions
 - Proof texts are listed under an article in the order the edition gives them. The data does not anchor each proof to a phrase of the article.
 - A class named `outline` collides with Tailwind's `outline` utility and draws a border; the article lists use `toc`.
 - `/` resumes the saved position only on a full page load. Links back to the reader from confession pages read the saved position themselves.
+- Visually hidden labels are absolutely positioned. The text and study panes are `position: relative` so those labels scroll with their pane; without it they stretch the document and the whole page scrolls as one.
