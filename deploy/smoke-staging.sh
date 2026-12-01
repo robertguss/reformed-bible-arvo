@@ -123,4 +123,30 @@ curl -sfS "${BASE_URL}/romans/8/28" | grep -q 'og:title'
 curl -sfS "${BASE_URL}/confessions/hc/Q1" | grep -q 'FAQPage'
 echo "PASS [8b] /robots.txt + SSR /romans/8/28 + /confessions/hc/Q1"
 
+# 9. Workbench: Inertia shell, hashed asset with immutable caching, X-Inertia JSON, partial reload
+curl -sfS -D "${TMP_DIR}/page.hdrs" "${BASE_URL}/romans/8/28" -o "${TMP_DIR}/page.html"
+grep -q '<div id="app" data-page="' "${TMP_DIR}/page.html"
+grep -q 'class="verse selected" id="v28"' "${TMP_DIR}/page.html"
+grep -qi '^vary: .*x-inertia' "${TMP_DIR}/page.hdrs"
+ASSET=$(grep -o '/assets/main-[A-Za-z0-9_-]*\.js' "${TMP_DIR}/page.html" | head -n1)
+test -n "${ASSET}"
+curl -sfS -D "${TMP_DIR}/asset.hdrs" "${BASE_URL}${ASSET}" -o /dev/null
+grep -qi '^cache-control: .*immutable' "${TMP_DIR}/asset.hdrs"
+curl -sfS -H 'X-Inertia: true' "${BASE_URL}/romans/8/28" -o "${TMP_DIR}/page.json"
+curl -sfS -H 'X-Inertia: true' -H 'X-Inertia-Partial-Component: Chapter' \
+  -H 'X-Inertia-Partial-Data: from_verse,to_verse,highlight,study' \
+  "${BASE_URL}/romans/8/30" -o "${TMP_DIR}/partial.json"
+python3 - "${TMP_DIR}/page.json" "${TMP_DIR}/partial.json" <<'PY'
+import json, sys
+page = json.load(open(sys.argv[1]))
+assert page["component"] == "Chapter", page["component"]
+assert len(page["props"]["books"]) == 66
+assert page["props"]["study"]["words"][0]["verse"] == 28
+partial = json.load(open(sys.argv[2]))
+assert sorted(partial["props"]) == ["from_verse", "highlight", "study", "to_verse"], sorted(partial["props"])
+PY
+CODE_404=$(curl -s -o /dev/null -w '%{http_code}' "${BASE_URL}/romans/99")
+test "${CODE_404}" = "404"
+echo "PASS [9] Workbench shell, ${ASSET} immutable, X-Inertia JSON, partial reload, 404 page"
+
 echo "=== ALL LIVE STAGING SMOKE CHECKS PASSED ==="

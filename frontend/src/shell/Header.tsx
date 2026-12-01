@@ -77,20 +77,20 @@ export function Header(props: Props) {
         <button
           type="button"
           className="btn"
-          aria-label="Smaller text"
           disabled={fontStep === 0}
           onClick={() => props.onFontStep(fontStep - 1)}
         >
-          A−
+          <span aria-hidden="true">A−</span>
+          <span className="sr-only">Smaller text</span>
         </button>
         <button
           type="button"
           className="btn"
-          aria-label="Larger text"
           disabled={fontStep === FONT_STEPS - 1}
           onClick={() => props.onFontStep(fontStep + 1)}
         >
-          A+
+          <span aria-hidden="true">A+</span>
+          <span className="sr-only">Larger text</span>
         </button>
       </div>
       <BookPicker

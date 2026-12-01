@@ -14,8 +14,9 @@ cutover.
 
 Phases 0 to 4 of [docs/roadmap.md](docs/roadmap.md) are done: the data factory,
 the packed `corpus.modb`, all 14 capabilities and a staging deploy at
-<https://reformed-bible-staging.exe.xyz>. The study workbench UI (Phase 5) is
-next. Each finished phase has a report in [docs/](docs).
+<https://reformed-bible-staging.exe.xyz>. Phase 5, the study workbench UI, is
+in progress: the reader and word study are live on staging. Each finished phase
+has a report in [docs/](docs).
 
 ## Layout
 
@@ -24,10 +25,12 @@ next. Each finished phase has a report in [docs/](docs).
 | `main.mo` | App entry |
 | `domain/` | References, books, morphology, corpus access |
 | `capabilities/` | The 14 `Arvo.Action` capabilities and 4 MCP prompts |
-| `web/` | Routes, server-rendered pages, HTTP caching, rate limiting |
+| `web/` | Routes, Inertia pages, server-rendered bodies, HTTP caching, rate limiting |
+| `frontend/` | React 19, Inertia and Tailwind workbench, built by Vite into `public/` |
+| `specs/features/` | Feature specs checked by `arvo feature --validate` |
 | `pipeline/` | Data factory that builds `corpus.modb` from the locked dataset release |
-| `tests/` | Parity, security and corpus eval suites |
-| `deploy/` | systemd unit, Caddyfile, env template, staging smoke script |
+| `tests/` | Parity, security, page and corpus eval suites |
+| `deploy/` | systemd unit, Caddyfile, env template, deploy and staging smoke scripts |
 
 ## Building
 
@@ -46,8 +49,14 @@ branches of each:
 ```sh
 mo check main.mo
 mo test tests/parity/parity-test.mo
+(cd frontend && npm ci && npm run build)
 mo serve --workers 8 --data . main.mo
 ```
+
+Frontend checks, from `frontend/`: `npm test` needs the page fixtures written by
+`mo run main.mo --arvo-export-fixtures`; `npm run e2e` starts its own server and
+drives Chrome at phone and desktop widths. `deploy/deploy.sh` builds, ships to
+staging and runs the smoke suite.
 
 ## License
 

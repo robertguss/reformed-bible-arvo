@@ -11,6 +11,12 @@ export default defineConfig({
     assetsDir: "assets",
     rollupOptions: {
       input: "src/main.tsx",
+      output: {
+        hashCharacters: "hex",
+        entryFileNames: "assets/[name]-h[hash:16].js",
+        chunkFileNames: "assets/[name]-h[hash:16].js",
+        assetFileNames: "assets/[name]-h[hash:16][extname]",
+      },
     },
   },
 });

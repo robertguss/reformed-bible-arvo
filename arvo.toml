@@ -5,6 +5,7 @@ contracts_fn = "contracts"
 strength_dir = "strength"
 
 [testing]
+browser_engine = "playwright"
 public_routes = [
   "GET /health",
   "GET /llms.txt",

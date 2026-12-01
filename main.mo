@@ -1,5 +1,6 @@
 ## Single-binary Reformed Bible Study server powered by Mo + MoDB + Arvo.
 module Main
+use Api
 use Json
 use Web.Pages
 use Web.Routes
@@ -50,11 +51,43 @@ api
   job "rate_limits.prune" Routes.prune_rate_limits every 15.minutes
 end
 
-## Supports `mo run main.mo --arvo-contracts` for `arvo contracts`.
-fn main(args: Args, console: Console) : Int
+fn fixture_request(path: Text) : Api.Request
+  Api.get(path).with_header("X-Inertia", "true")
+end
+
+fn export_fixtures(files: Files, env: Env) : Result(Int, Text)
+  rf = files.read_only
+  pages = [
+    (
+      "Chapter/romans_8_28",
+      Pages.chapter_verses(fixture_request("/romans/8/28"), rf, env, "romans", "8", "28")
+    ),
+    ("Chapter/genesis_1", Pages.chapter(fixture_request("/genesis/1"), rf, env, "genesis", "1")),
+    ("NotFound/unknown_book", Pages.chapter(fixture_request("/nowhere/1"), rf, env, "nowhere", "1"))
+  ]
+  for folder in [".arvo", ".arvo/fixtures", ".arvo/fixtures/Chapter", ".arvo/fixtures/NotFound"]
+    try files.make_folder(folder).map_error(fn(e) "#{folder}: #{e}" end)
+  end
+  for (name, res) in pages
+    try files.write_text(".arvo/fixtures/#{name}.json", res.text).map_error(fn(e) "#{name}: #{e}" end)
+  end
+  Ok(pages.size)
+end
+
+## Supports `mo run main.mo --arvo-contracts` and `--arvo-export-fixtures` for `arvo contracts` and Vitest.
+fn main(args: Args, console: Console, files: Files, env: Env) : Int
   if args.list.contains?("--arvo-contracts")
     console.print(Json.encode(Pages.contracts()))
     0
+  else if args.list.contains?("--arvo-export-fixtures")
+    case export_fixtures(files, env)
+      Ok(count):
+        console.print("exported #{count} fixtures to .arvo/fixtures")
+        0
+      Error(err):
+        console.error("fixture export failed: #{err}")
+        1
+    end
   else
     console.print("Start server with: mo serve --workers 8 --data . main.mo")
     0

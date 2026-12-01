@@ -53,6 +53,9 @@
     font-family: var(--font-sans);
     font-size: 0.8rem;
   }
+  .meta a {
+    text-decoration: underline;
+  }
   .card {
     background: var(--color-panel);
     border: 1px solid var(--color-rule);
