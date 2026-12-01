@@ -123,7 +123,8 @@ curl -sfS "${BASE_URL}/romans/8/28" | grep -c 'og:title' > /dev/null
 curl -sfS "${BASE_URL}/confessions/hc/Q1" | grep -c 'FAQPage' > /dev/null
 echo "PASS [8b] /robots.txt + SSR /romans/8/28 + /confessions/hc/Q1"
 
-# 9. Workbench: Inertia shell, hashed asset with immutable caching, X-Inertia JSON, partial reload
+# 9. Workbench: Inertia shell, hashed asset with immutable caching, X-Inertia JSON with study
+#    props, partial reload, confession article with proofs
 curl -sfS -D "${TMP_DIR}/page.hdrs" "${BASE_URL}/romans/8/28" -o "${TMP_DIR}/page.html"
 grep -q '<div id="app" data-page="' "${TMP_DIR}/page.html"
 grep -q 'class="verse selected" id="v28"' "${TMP_DIR}/page.html"
@@ -136,17 +137,25 @@ curl -sfS -H 'X-Inertia: true' "${BASE_URL}/romans/8/28" -o "${TMP_DIR}/page.jso
 curl -sfS -H 'X-Inertia: true' -H 'X-Inertia-Partial-Component: Chapter' \
   -H 'X-Inertia-Partial-Data: from_verse,to_verse,highlight,study' \
   "${BASE_URL}/romans/8/30" -o "${TMP_DIR}/partial.json"
-python3 - "${TMP_DIR}/page.json" "${TMP_DIR}/partial.json" <<'PY'
+curl -sfS -H 'X-Inertia: true' "${BASE_URL}/confessions/hc/1" -o "${TMP_DIR}/article.json"
+python3 - "${TMP_DIR}/page.json" "${TMP_DIR}/partial.json" "${TMP_DIR}/article.json" <<'PY'
 import json, sys
 page = json.load(open(sys.argv[1]))
 assert page["component"] == "Chapter", page["component"]
-assert len(page["props"]["books"]) == 66
-assert page["props"]["study"]["words"][0]["verse"] == 28
+props = page["props"]
+assert len(props["books"]) == 66
+assert props["study"]["words"][0]["verse"] == 28
+assert props["commentary"]["work"] == "calvin-commentaries", props["commentary"]["work"]
+assert props["confessions"]["total"] >= 2 and props["cross_references"]["total"] == 43
 partial = json.load(open(sys.argv[2]))
 assert sorted(partial["props"]) == ["from_verse", "highlight", "study", "to_verse"], sorted(partial["props"])
+article = json.load(open(sys.argv[3]))
+assert article["component"] == "ConfessionArticle", article["component"]
+refs = [r["url"] for proof in article["props"]["article"]["proofs"] for r in proof["refs"]]
+assert "/romans/8/28" in refs and article["props"]["next"]["url"] == "/confessions/hc/2"
 PY
 CODE_404=$(curl -s -o /dev/null -w '%{http_code}' "${BASE_URL}/romans/99")
 test "${CODE_404}" = "404"
-echo "PASS [9] Workbench shell, ${ASSET} immutable, X-Inertia JSON, partial reload, 404 page"
+echo "PASS [9] Workbench shell, ${ASSET} immutable, study props, partial reload, confession article, 404 page"
 
 echo "=== ALL LIVE STAGING SMOKE CHECKS PASSED ==="

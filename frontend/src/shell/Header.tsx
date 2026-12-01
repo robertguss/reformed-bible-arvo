@@ -63,6 +63,9 @@ export function Header(props: Props) {
         ) : null}
       </nav>
       <ReferenceBox books={books} />
+      <Link href="/confessions" className="btn">
+        Confessions
+      </Link>
       <div className="ml-auto flex items-center gap-1">
         <label htmlFor="translation" className="sr-only">
           Translation

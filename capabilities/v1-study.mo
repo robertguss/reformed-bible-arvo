@@ -15,7 +15,8 @@ handle_get_confession_outline,
 handle_get_cross_references,
 handle_get_verse_words,
 handle_get_lexicon_entry,
-format_article_json
+format_article_json,
+format_outline_json
 use Arvo.Action
 use Capabilities.Errors
 use Capabilities.PublicAction
@@ -359,35 +360,9 @@ fn handle_get_confession_article(
   )
 end
 
-## Implements `get_confession_outline` matching v1 outline shape, hydrated abbreviations, and catechism questions.
-fn handle_get_confession_outline(
-  cenv: PublicAction.CorpusEnv,
-  origin: Text,
-  args: Json
-) : Result(PublicAction.ActionResult, Errors.CapError)
-  raw_id = try PublicAction.str_param(args, "id").or_fail(
-    Errors.InvalidRequest(part: "path", message: "The request path requires parameter 'id'.")
-  )
-  cid = raw_id.trim.ascii_lowercase
-  resource = try PublicAction.find_resource(cenv.catalog, cid, "confession")
-  canon_url = "#{origin}#{Books.confession_path(cid)}"
-  if not PublicAction.holds_confession?(resource)
-    return Ok(
-      PublicAction.make_result(
-        [],
-        [PublicAction.coverage_entry(resource, "not_ingested")],
-        cenv.release,
-        canon_url,
-        [],
-        None,
-        None
-      )
-    )
-  end
-  out_opt = try Corpus.read_confession_outline(cenv.store, cid).map_error(
-    fn(m) Errors.CorpusUnavailable(message: m) end
-  )
-  outline = try out_opt.or_fail(Errors.CorpusUnavailable(message: "missing outline for #{cid}"))
+## The v1 outline value of one confession and its markdown rendering: every article with its
+## citation and web link, from an outline read by `Corpus.read_confession_outline`.
+fn format_outline_json(cid: Text, origin: Text, outline: Json) : (Json, Text)
   abbr = outline.text_at("abbreviation") or Confessions.abbreviation_of(cid)
   title = outline.text_at("title") or ""
   var md_lines = [title]
@@ -428,16 +403,49 @@ fn handle_get_confession_outline(
     "confession": Json.String(cid),
     "abbreviation": Json.String(abbr),
     "title": Json.String(title),
-    "url": Json.String(canon_url),
+    "url": Json.String("#{origin}#{Books.confession_path(cid)}"),
     "divisions": Json.Array(out_divs)
   })
+  (val, md_lines.join("\n"))
+end
+
+## Implements `get_confession_outline` matching v1 outline shape, hydrated abbreviations, and catechism questions.
+fn handle_get_confession_outline(
+  cenv: PublicAction.CorpusEnv,
+  origin: Text,
+  args: Json
+) : Result(PublicAction.ActionResult, Errors.CapError)
+  raw_id = try PublicAction.str_param(args, "id").or_fail(
+    Errors.InvalidRequest(part: "path", message: "The request path requires parameter 'id'.")
+  )
+  cid = raw_id.trim.ascii_lowercase
+  resource = try PublicAction.find_resource(cenv.catalog, cid, "confession")
+  canon_url = "#{origin}#{Books.confession_path(cid)}"
+  if not PublicAction.holds_confession?(resource)
+    return Ok(
+      PublicAction.make_result(
+        [],
+        [PublicAction.coverage_entry(resource, "not_ingested")],
+        cenv.release,
+        canon_url,
+        [],
+        None,
+        None
+      )
+    )
+  end
+  out_opt = try Corpus.read_confession_outline(cenv.store, cid).map_error(
+    fn(m) Errors.CorpusUnavailable(message: m) end
+  )
+  outline = try out_opt.or_fail(Errors.CorpusUnavailable(message: "missing outline for #{cid}"))
+  (val, md) = format_outline_json(cid, origin, outline)
   Ok(
     PublicAction.make_result(
       [
         Envelope.EnvelopeItem(
           value: val,
           attribution: PublicAction.attribution_of(resource),
-          markdown_body: md_lines.join("\n")
+          markdown_body: md
         )
       ],
       [PublicAction.coverage_entry(resource, "covered")],

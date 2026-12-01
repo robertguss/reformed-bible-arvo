@@ -1,5 +1,5 @@
 ## HTTP routing for OpenAPI/Discovery/OAuth handlers, vendor-safe `/v1` & `/mcp`
-## rate limiting, and the confession HTML pages.
+## rate limiting.
 module Web.Routes
 expose health,
 get_llms,
@@ -26,10 +26,6 @@ v1_study_passage,
 post_mcp,
 get_mcp,
 delete_mcp,
-ssr_confessions_index,
-ssr_confession_outline,
-ssr_confession_part1,
-ssr_confession_part2,
 prune_rate_limits
 use Api
 use Arvo.Discovery
@@ -510,75 +506,6 @@ fn delete_mcp(req: Api.Request, clock: Clock, rng: SecureRandom, env: Env) : Api
     ): Api.Response(status: 204, headers: [], body: Bytes.empty)
   end
   HttpCache.apply_security_headers(r)
-end
-
-## Strictly `ReadFiles`-only SSR web handlers (never rate-limited, never write to disk).
-fn ssr_confessions_index(req: Api.Request, rf: ReadFiles, env: Env) : Api.Response
-  cenv = case PublicAction.load_corpus_env(rf, Corpus.corpus_path_from_env(env))
-    Ok(ce): ce
-    Error(err): return HttpCache.apply_public_cache(req, "err", Errors.error_to_response(err), false)
-  end
-  HttpCache.apply_public_cache(
-    req,
-    cenv.release,
-    Ssr.render_confessions_index(cenv, origin_of(env)),
-    false
-  )
-end
-
-fn ssr_confession_outline(req: Api.Request, rf: ReadFiles, env: Env, id: Text) : Api.Response
-  cenv = case PublicAction.load_corpus_env(rf, Corpus.corpus_path_from_env(env))
-    Ok(ce): ce
-    Error(err): return HttpCache.apply_public_cache(req, "err", Errors.error_to_response(err), false)
-  end
-  dec_id = Api.percent_decode(id, false) or id
-  res = case Ssr.render_confession_outline_page(cenv, origin_of(env), dec_id)
-    Ok(r): r
-    Error(m): Api.text_response(500, m)
-  end
-  HttpCache.apply_public_cache(req, cenv.release, res, false)
-end
-
-fn ssr_confession_part1(
-  req: Api.Request,
-  rf: ReadFiles,
-  env: Env,
-  id: Text,
-  part1: Text
-) : Api.Response
-  cenv = case PublicAction.load_corpus_env(rf, Corpus.corpus_path_from_env(env))
-    Ok(ce): ce
-    Error(err): return HttpCache.apply_public_cache(req, "err", Errors.error_to_response(err), false)
-  end
-  dec_id = Api.percent_decode(id, false) or id
-  dec_p1 = Api.percent_decode(part1, false) or part1
-  res = case Ssr.render_confession_article_page(cenv, origin_of(env), dec_id, dec_p1)
-    Ok(r): r
-    Error(m): Api.text_response(500, m)
-  end
-  HttpCache.apply_public_cache(req, cenv.release, res, false)
-end
-
-fn ssr_confession_part2(
-  req: Api.Request,
-  rf: ReadFiles,
-  env: Env,
-  id: Text,
-  part1: Text,
-  part2: Text
-) : Api.Response
-  cenv = case PublicAction.load_corpus_env(rf, Corpus.corpus_path_from_env(env))
-    Ok(ce): ce
-    Error(err): return HttpCache.apply_public_cache(req, "err", Errors.error_to_response(err), false)
-  end
-  dec_id = Api.percent_decode(id, false) or id
-  dec_p1 = Api.percent_decode(part1, false) or part1
-  dec_p2 = Api.percent_decode(part2, false) or part2
-  res = case Ssr.render_confession_article_page(cenv, origin_of(env), dec_id, "#{dec_p1}.#{dec_p2}")
-    Ok(r): r
-    Error(m): Api.text_response(500, m)
-  end
-  HttpCache.apply_public_cache(req, cenv.release, res, false)
 end
 
 ## Background periodic maintenance job pruning expired rate-limit buckets.

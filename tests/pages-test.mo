@@ -161,3 +161,50 @@ test "Unknown books, chapters, verses and translations resolve to NotFound or th
   assert home.status == 200 and home.text.contains?("SoftwareApplication")
   assert home.text.contains?("&quot;component&quot;:&quot;Chapter&quot;")
 end
+
+test "Confession pages serve the index, an outline and an article whose proofs link back to the reader"
+  files = Files.in_memory({})
+  _cpath = CorpusFixture.seed_fixture(files)
+  t0 = Time.parse("2026-11-29T18:00:00Z") or stop "t0"
+  app = ApiTest.start(
+    Main,
+    files,
+    Clock.fixed(t0),
+    SecureRandom.seeded(42),
+    Env.of(CorpusFixture.default_test_env_map())
+  )
+  client = WebTest.with_header(WebTest.start(), "Host", "reformed-bible.test")
+
+  (_c1, index) = WebTest.send(client, app, xhr("/confessions"))
+  idoc = page_json(index)
+  assert idoc.text_at("component") == Some("Confessions")
+  listed = (idoc.list_at("props.confessions") or []).filter_map(fn(c) c.text_at("id") end)
+  assert listed == ["hc", "wcf"]
+  assert (idoc.list_at("props.books") or []).size == 66
+
+  (_c2, outline) = WebTest.send(client, app, xhr("/confessions/HC"))
+  odoc = page_json(outline)
+  assert odoc.text_at("component") == Some("ConfessionOutline")
+  first = odoc.path("props.outline.divisions.0.articles.0") or stop "outline article"
+  assert first.text_at("citation") == Some("HC Q1") and first.text_at("url") == Some("/confessions/hc/1")
+  assert not (first.list_at("question") or []).empty?
+
+  (_c3, html) = WebTest.send(client, app, get("/confessions/hc/Q1"))
+  assert html.status == 200 and html.text.contains?("<div id=\"app\" data-page=\"")
+  assert html.text.contains?("FAQPage")
+  assert html.text.contains?("rel=\"canonical\" href=\"https://reformed-bible.test/confessions/hc/1\"")
+  assert html.text.contains?("<a href=\"/romans/8/28\">Romans 8:28</a>")
+
+  (_c4, article) = WebTest.send(client, app, xhr("/confessions/wcf/3/6"))
+  adoc = page_json(article)
+  assert adoc.text_at("component") == Some("ConfessionArticle")
+  assert adoc.text_at("props.article.citation") == Some("WCF 3.6")
+  assert adoc.text_at("props.article.proofs.0.refs.0.url") == Some("/romans/8/28-30")
+  assert adoc.path("props.previous") == Some(Json.Null) and adoc.path("props.next") == Some(Json.Null)
+
+  for path in ["/confessions/nope", "/confessions/hc/999", "/confessions/wcf/3/x"]
+    (_c, res) = WebTest.send(client, app, xhr(path))
+    assert res.status == 404
+    assert page_json(res).text_at("component") == Some("NotFound")
+  end
+end

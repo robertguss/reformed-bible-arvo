@@ -116,6 +116,22 @@ export interface ConfessionArticle {
   proofs?: { label?: string; wholeArticle?: boolean; refs: PassageLink[] }[];
 }
 
+export interface ArticleLink {
+  citation: string;
+  url: string;
+}
+
+export interface Outline {
+  confession: string;
+  abbreviation: string;
+  title: string;
+  divisions: {
+    id: string;
+    title: string;
+    articles: { id: string; citation: string; label: string; url: string; question?: Paragraph }[];
+  }[];
+}
+
 export interface Confessions {
   articles: ConfessionArticle[];
   total: number;

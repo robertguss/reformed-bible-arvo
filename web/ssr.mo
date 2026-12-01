@@ -6,9 +6,9 @@ frame,
 home_page,
 passage_page,
 not_found_page,
-render_confessions_index,
-render_confession_outline_page,
-render_confession_article_page,
+confessions_index_page,
+confession_outline_page,
+confession_article_page,
 render_sitemap,
 render_robots
 use Api
@@ -50,37 +50,6 @@ fn frame(body_html: Text) : Text
     """
 end
 
-fn layout_html(seo: Seo.SeoMeta, body_html: Text) : Text
-  head_tags = Seo.render_head_tags(seo)
-  safe_title = Seo.escape_html(seo.title)
-  """
-    <!doctype html>
-    <html lang="en">
-    <head>
-      <meta charset="utf-8">
-      <meta name="viewport" content="width=device-width, initial-scale=1">
-      <title>#{safe_title}</title>
-      #{head_tags}
-      <style>
-        body { font-family: Georgia, serif; max-width: 48rem; margin: 2rem auto; padding: 0 1.25rem; line-height: 1.65; color: #1c1917; background: #faf8f5; }
-        header, nav, footer { font-family: system-ui, -apple-system, sans-serif; }
-        nav a { margin-right: 0.9rem; color: #44403c; text-decoration: none; }
-        nav a:hover { text-decoration: underline; }
-        h1, h2, h3 { color: #0c0a09; line-height: 1.25; }
-        .meta { color: #57534e; font-size: 0.9rem; font-family: system-ui, sans-serif; }
-        .card { background: #ffffff; border: 1px solid #e7e5e4; border-radius: 8px; padding: 1rem 1.25rem; margin: 1rem 0; }
-        .vnum { font-weight: 700; color: #78716c; margin-right: 0.35rem; font-size: 0.85em; }
-        ul.cols { columns: 2; padding-left: 1.25rem; }
-        @media (max-width: 640px) { ul.cols { columns: 1; } }
-      </style>
-    </head>
-    <body>
-      #{frame(body_html)}
-    </body>
-    </html>
-    """
-end
-
 fn make_seo(
   title: Text,
   desc: Text,
@@ -119,15 +88,6 @@ fn not_found_page(title: Text, message: Text, origin: Text) : PageHtml
     status: 404,
     seo: Seo.meta(title).with_canonical("#{origin}/").with_noindex,
     body: "<h1>#{Seo.escape_html(title)}</h1><p>#{Seo.escape_html(message)}</p><p><a href=\"/\">Return home</a></p>"
-  )
-end
-
-fn not_found_html(title: Text, message: Text, origin: Text) : Api.Response
-  page = not_found_page(title, message, origin)
-  Api.Response(
-    status: page.status,
-    headers: [("Content-Type", "text/html; charset=utf-8")],
-    body: layout_html(page.seo, page.body).bytes
   )
 end
 
@@ -269,132 +229,100 @@ fn passage_page(
 end
 
 
-## Renders `/confessions` directory index page.
-fn render_confessions_index(cenv: PublicAction.CorpusEnv, origin: Text) : Api.Response
-  canon = "#{origin}/confessions"
+## `/confessions` content: every catalogued confession and catechism.
+fn confessions_index_page(catalog: List(Json), origin: Text) : PageHtml
   desc = "Westminster Confession & Catechisms, Heidelberg Catechism, Belgic Confession, and Canons of Dort with Scripture proofs."
-  seo = make_seo("Reformed Confessions & Catechisms — Reformed Bible Study", desc, canon, "website")
-  rows = PublicAction.of_kind(cenv.catalog, "confession").map(fn(c)
+  rows = PublicAction.of_kind(catalog, "confession").map(fn(c)
     cid = c.text_at("id") or ""
-    ctitle = c.text_at("title") or cid
-    abbr = Confessions.abbreviation_of(cid)
-    "<li><a href=\"/confessions/#{Seo.escape_html(cid)}\"><strong>#{Seo.escape_html(abbr)}</strong>: #{Seo.escape_html(ctitle)}</a></li>"
+    "<li><a href=\"#{Books.confession_path(cid)}\">#{Seo.escape_html(c.text_at("title") or cid)}</a> <span class=\"meta\">#{Seo.escape_html(Confessions.abbreviation_of(cid))} · #{Seo.escape_html(c.text_at("creator") or "")}</span></li>"
   end).join("\n")
-  ok_html = layout_html(seo, "<h1>Reformed Confessions &amp; Catechisms</h1><ul>#{rows}</ul>")
-  Api.html_response(200, ok_html)
-end
-
-## Renders `/confessions/:id` outline page.
-fn render_confession_outline_page(
-  cenv: PublicAction.CorpusEnv,
-  origin: Text,
-  raw_id: Text
-) : Result(Api.Response, Text)
-  cid = raw_id.trim.ascii_lowercase
-  outline = case try Corpus.read_confession_outline(cenv.store, cid)
-    Some(o): o
-    None: return Ok(not_found_html("Confession Not Found", "Unknown confession '#{raw_id}'.", origin))
-  end
-  ctitle = outline.text_at("title") or cid
-  abbr = outline.text_at("abbreviation") or Confessions.abbreviation_of(cid)
-  canon = "#{origin}#{Books.confession_path(cid)}"
-  desc = "Outline and Scripture-proven articles of #{ctitle} (#{abbr})."
-  seo = make_seo("#{ctitle} — Reformed Bible Study", desc, canon, "website")
-
-  var divs_html = []
-  for d in (outline.list_at("divisions") or [])
-    dtitle = d.text_at("title") or ""
-    arts = (d.list_at("articles") or []).map(fn(a)
-      aid = a.text_at("id") or ""
-      alabel = a.text_at("label") or ""
-      path = Books.confession_article_path(cid, aid)
-      cit = Confessions.format_article_identifier(cid, aid)
-      q_extra = case a.path("question")
-        Some(qj): ": #{Envelope.plain_runs(qj)}"
-        None: ""
-      end
-      "<li><a href=\"#{path}\"><strong>#{Seo.escape_html(cit)}</strong></a> — #{Seo.escape_html(alabel)}#{Seo.escape_html(q_extra)}</li>"
-    end).join("\n")
-    head = if dtitle.empty?: "" else: "<h2>#{Seo.escape_html(dtitle)}</h2>"
-    divs_html = divs_html.append("<section class=\"card\">#{head}<ul>#{arts}</ul></section>")
-  end
-  html = layout_html(
-    seo,
-    "<h1>#{Seo.escape_html(ctitle)} (#{Seo.escape_html(abbr)})</h1>#{divs_html.join("\n")}"
+  PageHtml(
+    status: 200,
+    seo: make_seo(
+      "Reformed Confessions & Catechisms — Reformed Bible Study",
+      desc,
+      "#{origin}/confessions",
+      "website"
+    ),
+    body: "<h1 class=\"reader-title\">Confessions and Catechisms</h1><ul class=\"toc\">#{rows}</ul>"
   )
-  Ok(Api.html_response(200, html))
 end
 
-## Renders `/confessions/:id/...` individual article or catechism question page with `FAQPage` or `Article` JSON-LD.
-fn render_confession_article_page(
-  cenv: PublicAction.CorpusEnv,
-  origin: Text,
-  raw_id: Text,
-  raw_art_path: Text
-) : Result(Api.Response, Text)
-  parsed = case Confessions.parse_article_identifier("#{raw_id} #{raw_art_path}")
-    Ok(p): p
-    Error(_): return Ok(
-      not_found_html("Article Not Found", "Invalid confession article '#{raw_id} #{raw_art_path}'.", origin)
-    )
-  end
-  cid = parsed.confession
-  aid = parsed.article
-  art = case try Corpus.read_confession_article(cenv.store, cid, aid)
-    Some(a): a
-    None: return Ok(not_found_html("Article Not Found", "#{cid} #{aid} was not found.", origin))
-  end
-  cit = Confessions.format_article_identifier(cid, aid)
-  label = art.text_at("label") or ""
-  canon = "#{origin}#{Books.confession_article_path(cid, aid)}"
-  paras = art.list_at("paragraphs") or []
-  q_opt = art.path("question")
+## `/confessions/:id` content from an outline shaped by `V1Study.format_outline_json` with relative links.
+fn confession_outline_page(origin: Text, outline: Json) : PageHtml
+  cid = outline.text_at("confession") or ""
+  ctitle = outline.text_at("title") or cid
+  abbr = outline.text_at("abbreviation") or ""
+  divs_html = (outline.list_at("divisions") or []).map(fn(d)
+    arts = (d.list_at("articles") or []).map(fn(a)
+      about = case a.path("question")
+        Some(qj): Envelope.plain_runs(qj)
+        None: a.text_at("label") or ""
+      end
+      "<li><a href=\"#{Seo.escape_html(a.text_at("url") or "")}\">#{Seo.escape_html(a.text_at("citation") or "")}</a> #{Seo.escape_html(about)}</li>"
+    end).join("\n")
+    "<section><h2 class=\"section-heading\">#{Seo.escape_html(d.text_at("title") or "")}</h2><ul class=\"toc\">#{arts}</ul></section>"
+  end).join("\n")
+  PageHtml(
+    status: 200,
+    seo: make_seo(
+      "#{ctitle} — Reformed Bible Study",
+      "Outline and Scripture-proven articles of #{ctitle} (#{abbr}).",
+      "#{origin}#{Books.confession_path(cid)}",
+      "website"
+    ),
+    body: "<p class=\"meta\"><a href=\"/confessions\">Confessions</a></p><h1 class=\"reader-title\">#{Seo.escape_html(ctitle)}</h1>#{divs_html}"
+  )
+end
+
+## `/confessions/:id/...` content from an article shaped by `V1Study.format_article_json` with
+## proofs and relative links, carrying `FAQPage` JSON-LD for a catechism question and `Article` otherwise.
+fn confession_article_page(origin: Text, confession_title: Text, article: Json) : PageHtml
+  cid = article.text_at("confession") or ""
+  cit = article.text_at("citation") or ""
+  canon = "#{origin}#{article.text_at("url") or ""}"
+  paras = article.list_at("paragraphs") or []
+  q_opt = article.path("question")
   plain_ans = paras.map(fn(p) Envelope.plain_runs(p) end).join("\n\n")
   desc = snippet_160(plain_ans)
-  title = "#{cit}: #{label} — Reformed Bible Study"
-
-  var seo = make_seo(title, desc, canon, "article")
-  if q_opt is Some(qj)
-    q_txt = Envelope.plain_runs(qj)
-    seo = seo.with_json_ld(Seo.json_ld_faq([(q_txt, plain_ans)]))
-  else
-    seo = seo.with_json_ld(Seo.json_ld_article(cit, desc, canon, None, cid.ascii_uppercase, "2026-11-05"))
+  base_seo = make_seo("#{cit}: #{article.text_at("label") or ""} — Reformed Bible Study", desc, canon, "article")
+  seo = case q_opt
+    Some(qj): base_seo.with_json_ld(Seo.json_ld_faq([(Envelope.plain_runs(qj), plain_ans)]))
+    None: base_seo.with_json_ld(
+      Seo.json_ld_article(cit, desc, canon, None, cid.ascii_uppercase, "2026-11-05")
+    )
   end
 
   q_html = case q_opt
-    Some(qj): "<p><strong>Question:</strong> #{render_runs_html(qj)}</p>"
+    Some(qj): "<p class=\"question\">#{render_runs_html(qj)}</p>"
     None: ""
   end
   p_html = paras.map(fn(p) "<p>#{render_runs_html(p)}</p>" end).join("\n")
-  proofs_html = (art.list_at("proofs") or []).map(fn(pr)
-    lbl = pr.text_at("label") or ""
-    links = (pr.list_at("refs") or []).filter_map(fn(x)
-      case x
-        Json.String(s): Some(Reference.link_of(origin, s))
-        Json.Null | Json.Boolean(_) | Json.Number(_) | Json.Array(_) | Json.Object(_): None
-      end
-    end).map(fn(l)
-      u = l.text_at("url") or "#{origin}/"
-      d = l.text_at("display") or ""
-      "<a href=\"#{Seo.escape_html(u)}\">#{Seo.escape_html(d)}</a>"
+  proofs_html = (article.list_at("proofs") or []).map(fn(pr)
+    links = (pr.list_at("refs") or []).map(fn(l)
+      "<a href=\"#{Seo.escape_html(l.text_at("url") or "/")}\">#{Seo.escape_html(l.text_at("display") or "")}</a>"
     end).join("; ")
-    p_lbl = if lbl.empty?: "Proofs" else: "Proofs (#{Seo.escape_html(lbl)})"
-    "<li><strong>#{p_lbl}:</strong> #{links}</li>"
+    label = case pr.text_at("label")
+      Some(l): "<span class=\"proof-label\">#{Seo.escape_html(l)}</span>"
+      None: ""
+    end
+    "<li>#{label}#{links}</li>"
   end).join("\n")
+  division = article.text_at("division") or ""
 
   body = """
-    <h1>#{Seo.escape_html(cit)}</h1>
-    <p class="meta"><a href="/confessions/#{Seo.escape_html(cid)}">Back to #{Confessions.abbreviation_of(cid)} outline</a></p>
-    <article class="card">
+    <p class="meta"><a href="#{Books.confession_path(cid)}">#{Seo.escape_html(confession_title)}</a>#{if division.empty?: "" else: " · #{Seo.escape_html(division)}"}</p>
+    <h1 class="reader-title">#{Seo.escape_html(cit)}</h1>
+    <article class="prose">
       #{q_html}
       #{p_html}
     </article>
-    <section class="card">
-      <h2>Scripture Proofs</h2>
-      <ul>#{proofs_html}</ul>
+    <section>
+      <h2 class="section-heading">Scripture proofs</h2>
+      <ul class="proofs">#{proofs_html}</ul>
     </section>
     """
-  Ok(Api.html_response(200, layout_html(seo, body)))
+  PageHtml(status: 200, seo: seo, body: body)
 end
 
 ## Renders `/sitemap.xml` via `Arvo.Seo` covering home, confessions directory, 6 outlines, 1,189 chapters, and all articles.

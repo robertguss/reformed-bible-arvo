@@ -23,6 +23,26 @@ export interface ChapterProps {
 
 export type ChapterPageProps = ChapterProps & SharedProps;
 
+export interface ConfessionArticleProps {
+  article: unknown;
+  next: unknown;
+  previous: unknown;
+}
+
+export type ConfessionArticlePageProps = ConfessionArticleProps & SharedProps;
+
+export interface ConfessionOutlineProps {
+  outline: unknown;
+}
+
+export type ConfessionOutlinePageProps = ConfessionOutlineProps & SharedProps;
+
+export interface ConfessionsProps {
+  confessions: { abbreviation: string; creator: string; id: string; title: string }[];
+}
+
+export type ConfessionsPageProps = ConfessionsProps & SharedProps;
+
 export interface NotFoundProps {
   message: string;
   title: string;
@@ -32,6 +52,9 @@ export type NotFoundPageProps = NotFoundProps & SharedProps;
 
 export interface ArvoPagePropsMap {
   Chapter: ChapterPageProps;
+  ConfessionArticle: ConfessionArticlePageProps;
+  ConfessionOutline: ConfessionOutlinePageProps;
+  Confessions: ConfessionsPageProps;
   NotFound: NotFoundPageProps;
 }
 

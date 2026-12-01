@@ -7,6 +7,7 @@ const root = new URL("../../", import.meta.url).pathname;
 const evidence = ".arvo/evidence/e2e";
 const port = 18097;
 const base = process.env.BASE_URL ?? `http://127.0.0.1:${port}`;
+const expected404 = ["/romans/99", "/confessions/nope"];
 const viewports = [
   { name: "mobile", width: 390, height: 844 },
   { name: "desktop", width: 1280, height: 800 },
@@ -58,7 +59,7 @@ async function run(browser, viewport) {
   page.on("response", (r) => {
     const path = new URL(r.url()).pathname;
     if (r.status() >= 500) report.http_5xx.push(`${tag}: ${r.status()} ${path}`);
-    else if (r.status() >= 400 && !path.startsWith("/v1/") && !path.startsWith("/romans/99")) {
+    else if (r.status() >= 400 && !path.startsWith("/v1/") && !expected404.includes(path)) {
       report.broken_assets.push(`${tag}: ${r.status()} ${path}`);
     }
   });
@@ -263,6 +264,36 @@ async function run(browser, viewport) {
     await page.waitForSelector("#v4.selected");
   });
 
+  await scenario("a confession article lists its proof texts and each opens in the reader", async () => {
+    await page.goto(`${base}/romans/8/28`, { waitUntil: "networkidle" });
+    await showPanel("Confessions");
+    await page.locator("section.panel").getByRole("link", { name: "HC Q1" }).click();
+    await page.waitForURL(/\/confessions\/hc\/1$/);
+    await page.getByRole("heading", { name: "HC Q1" }).waitFor();
+    await page.getByText("That I, with body and soul").waitFor();
+    await capture("confession-article");
+    await page.getByRole("link", { name: "Romans 8:28", exact: true }).click();
+    await page.waitForURL(/\/romans\/8\/28/);
+    await page.waitForSelector("#v28.selected");
+  });
+
+  await scenario("the confessions index leads to an outline, on to the next article and back to the Bible", async () => {
+    await page.getByRole("link", { name: "Confessions", exact: true }).click();
+    await page.waitForURL(/\/confessions$/);
+    await page.getByRole("link", { name: "The Westminster Shorter Catechism" }).click();
+    await page.waitForURL(/\/confessions\/wsc$/);
+    await page.getByText("What is the chief end of man?").waitFor();
+    await capture("confession-outline");
+    await page.getByRole("link", { name: "WSC Q1", exact: true }).click();
+    await page.getByRole("heading", { name: "WSC Q1" }).waitFor();
+    await page.getByRole("link", { name: "WSC Q2 ›" }).click();
+    await page.waitForURL(/\/confessions\/wsc\/2$/);
+    await page.getByRole("link", { name: "‹ WSC Q1" }).waitFor();
+    await page.getByRole("link", { name: "Bible", exact: true }).click();
+    await page.waitForURL(/\/romans\/8\/28/);
+    await page.waitForSelector("#v28.selected");
+  });
+
   if (tag === "mobile") {
     await scenario("on a phone the study column is a dock showing one panel at a time", async () => {
       await page.goto(`${base}/romans/8/28`, { waitUntil: "networkidle" });
@@ -282,6 +313,12 @@ async function run(browser, viewport) {
     if ((await page.locator(".scripture").getAttribute("data-size")) !== size || size === "1") {
       throw new Error(`size ${size} not kept`);
     }
+  });
+
+  await scenario("an unknown confession answers 404 with a way back", async () => {
+    const response = await page.goto(`${base}/confessions/nope`, { waitUntil: "networkidle" });
+    if (response.status() !== 404) throw new Error(`status ${response.status()}`);
+    await page.getByRole("link", { name: "Confessions", exact: true }).waitFor();
   });
 
   await scenario("an unknown passage URL answers 404 with a way back", async () => {

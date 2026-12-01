@@ -15,7 +15,8 @@ cutover.
 Phases 0 to 4 of [docs/roadmap.md](docs/roadmap.md) are done: the data factory,
 the packed `corpus.modb`, all 14 capabilities and a staging deploy at
 <https://reformed-bible-staging.exe.xyz>. Phase 5, the study workbench UI, is
-in progress: the reader and word study are live on staging. Each finished phase
+in progress: the reader, word study, study panels and confession pages are
+live on staging. Each finished phase
 has a report in [docs/](docs).
 
 ## Layout

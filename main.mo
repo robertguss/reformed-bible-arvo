@@ -2,6 +2,7 @@
 module Main
 use Api
 use Json
+use Web.ConfessionPages
 use Web.Pages
 use Web.Routes
 
@@ -41,10 +42,10 @@ api
   delete "/mcp" Routes.delete_mcp
 
   get "/" Pages.home
-  get "/confessions" Routes.ssr_confessions_index
-  get "/confessions/:id" Routes.ssr_confession_outline
-  get "/confessions/:id/:part1" Routes.ssr_confession_part1
-  get "/confessions/:id/:part1/:part2" Routes.ssr_confession_part2
+  get "/confessions" ConfessionPages.index
+  get "/confessions/:id" ConfessionPages.outline
+  get "/confessions/:id/:article" ConfessionPages.article
+  get "/confessions/:id/:chapter/:section" ConfessionPages.article_section
   get "/:book/:chapter" Pages.chapter
   get "/:book/:chapter/:verses" Pages.chapter_verses
 
@@ -67,9 +68,27 @@ fn export_fixtures(files: Files, env: Env) : Result(Int, Text)
       "Chapter/john_3_16_compare",
       Pages.chapter_verses(fixture_request("/john/3/16?t=kjv&p=bsb,web"), rf, env, "john", "3", "16")
     ),
-    ("NotFound/unknown_book", Pages.chapter(fixture_request("/nowhere/1"), rf, env, "nowhere", "1"))
+    ("NotFound/unknown_book", Pages.chapter(fixture_request("/nowhere/1"), rf, env, "nowhere", "1")),
+    ("Confessions/index", ConfessionPages.index(fixture_request("/confessions"), rf, env)),
+    (
+      "ConfessionOutline/hc",
+      ConfessionPages.outline(fixture_request("/confessions/hc"), rf, env, "hc")
+    ),
+    (
+      "ConfessionArticle/hc_1",
+      ConfessionPages.article(fixture_request("/confessions/hc/1"), rf, env, "hc", "1")
+    )
   ]
-  for folder in [".arvo", ".arvo/fixtures", ".arvo/fixtures/Chapter", ".arvo/fixtures/NotFound"]
+  folders = [
+    ".arvo",
+    ".arvo/fixtures",
+    ".arvo/fixtures/Chapter",
+    ".arvo/fixtures/NotFound",
+    ".arvo/fixtures/Confessions",
+    ".arvo/fixtures/ConfessionOutline",
+    ".arvo/fixtures/ConfessionArticle"
+  ]
+  for folder in folders
     try files.make_folder(folder).map_error(fn(e) "#{folder}: #{e}" end)
   end
   for (name, res) in pages
