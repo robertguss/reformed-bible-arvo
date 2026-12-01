@@ -48,10 +48,10 @@ grep -q '"_tag":"InvalidReference"' "${TMP_DIR}/rom17.json"
 echo "PASS [4] /v1/passages/Romans%2017 -> 422 InvalidReference"
 
 # 5. v2 /v1/search, /v1/concordance, /v1/study, /v1/lexicon
-curl -sfS "${BASE_URL}/v1/search?q=predestined&scope=translation%3Absb" | grep -q 'Rom.8.29'
-curl -sfS "${BASE_URL}/v1/concordance?strongs=G26&book=Rom" | grep -q '"total":116'
-curl -sfS "${BASE_URL}/v1/study/Romans%208:28" | grep -q '"doctrinalTags"'
-curl -sfS "${BASE_URL}/v1/lexicon?strongs=G26,H2617" | grep -q '"occurrenceCount"'
+curl -sfS "${BASE_URL}/v1/search?q=predestined&scope=translation%3Absb" | grep -c 'Rom.8.29' > /dev/null
+curl -sfS "${BASE_URL}/v1/concordance?strongs=G26&book=Rom" | grep -c '"total":116' > /dev/null
+curl -sfS "${BASE_URL}/v1/study/Romans%208:28" | grep -c '"doctrinalTags"' > /dev/null
+curl -sfS "${BASE_URL}/v1/lexicon?strongs=G26,H2617" | grep -c '"occurrenceCount"' > /dev/null
 echo "PASS [5] v2 /v1/{search,concordance,study,lexicon}"
 
 # 6. POST /mcp initialize, tools/list (14), prompts/list (4), tools/call, evil Origin 403
@@ -60,7 +60,7 @@ curl -sfS -X POST "${BASE_URL}/mcp" \
   -H "Origin: ${BASE_URL}" \
   -H 'MCP-Protocol-Version: 2026-07-28' \
   -d '{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2026-07-28","capabilities":{},"clientInfo":{"name":"smoke","version":"1.0"}}}' \
-  | grep -q '"protocolVersion":"2026-07-28"'
+  | grep -c '"protocolVersion":"2026-07-28"' > /dev/null
 
 curl -sfS -X POST "${BASE_URL}/mcp" \
   -H 'Content-Type: application/json' \
@@ -89,7 +89,7 @@ curl -sfS -X POST "${BASE_URL}/mcp" \
   -H "Origin: ${BASE_URL}" \
   -H 'MCP-Protocol-Version: 2026-07-28' \
   -d '{"jsonrpc":"2.0","id":4,"method":"tools/call","params":{"name":"get_passage","arguments":{"ref":"Romans 8:28"}}}' \
-  | grep -q '"isError":false'
+  | grep -c '"isError":false' > /dev/null
 
 EVIL_CODE=$(curl -s -o /dev/null -w '%{http_code}' -X POST "${BASE_URL}/mcp" \
   -H 'Content-Type: application/json' \
@@ -100,13 +100,13 @@ test "${EVIL_CODE}" = "403"
 echo "PASS [6] /mcp initialize, 14 tools, 4 prompts, tools/call, evil Origin 403"
 
 # 7. Discovery, OAuth probes, OpenAPI
-curl -sfS "${BASE_URL}/llms.txt" | grep -q '/llms-full.txt'
-curl -sfS "${BASE_URL}/llms-full.txt" | grep -q 'study_passage'
-curl -sfS "${BASE_URL}/.well-known/mcp.json" | grep -q '"exegesis"'
+curl -sfS "${BASE_URL}/llms.txt" | grep -c '/llms-full.txt' > /dev/null
+curl -sfS "${BASE_URL}/llms-full.txt" | grep -c 'study_passage' > /dev/null
+curl -sfS "${BASE_URL}/.well-known/mcp.json" | grep -c '"exegesis"' > /dev/null
 OAUTH_CODE=$(curl -s -o "${TMP_DIR}/oauth.json" -w '%{http_code}' "${BASE_URL}/.well-known/oauth-protected-resource")
 test "${OAUTH_CODE}" = "404"
 grep -q 'no_authorization_required' "${TMP_DIR}/oauth.json"
-curl -sfS "${BASE_URL}/v1/openapi.json" | grep -q '"openapi":"3.1.0"'
+curl -sfS "${BASE_URL}/v1/openapi.json" | grep -c '"openapi":"3.1.0"' > /dev/null
 echo "PASS [7] Discovery, OAuth 404 probe, OpenAPI 3.1.0"
 
 # 8. Sitemap (1,898 URLs), robots.txt, SSR HTML
@@ -118,9 +118,9 @@ n = xml.count("<url>")
 assert n == 1898, f"expected 1898 sitemap URLs, got {n}"
 print(f"PASS [8a] /sitemap.xml: {n} URLs")
 PY
-curl -sfS "${BASE_URL}/robots.txt" | grep -q "Sitemap: ${BASE_URL}/sitemap.xml"
-curl -sfS "${BASE_URL}/romans/8/28" | grep -q 'og:title'
-curl -sfS "${BASE_URL}/confessions/hc/Q1" | grep -q 'FAQPage'
+curl -sfS "${BASE_URL}/robots.txt" | grep -c "Sitemap: ${BASE_URL}/sitemap.xml" > /dev/null
+curl -sfS "${BASE_URL}/romans/8/28" | grep -c 'og:title' > /dev/null
+curl -sfS "${BASE_URL}/confessions/hc/Q1" | grep -c 'FAQPage' > /dev/null
 echo "PASS [8b] /robots.txt + SSR /romans/8/28 + /confessions/hc/Q1"
 
 # 9. Workbench: Inertia shell, hashed asset with immutable caching, X-Inertia JSON, partial reload
