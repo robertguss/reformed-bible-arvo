@@ -18,14 +18,13 @@ use Capabilities.Errors
 use Capabilities.PublicAction
 use Domain.Books
 use Domain.Corpus
-use Domain.Morphology
 use Json
 use Modb
 use Web.HttpCache
 use Web.Ssr
+use Web.Study
 
 default_translation = "bsb"
-study_verse_cap = 30
 
 ## One book of the canon as the client needs it: `chapters` holds the verse count of each chapter.
 struct BookEntry
@@ -59,7 +58,10 @@ end
 
 ## Props for the `Chapter` page.
 ## `verses` holds the chapter's rows in `translation`: `{verse, text?, heading?, absent?, note?}`.
-## `study` covers verses `from_verse..to_verse`: `{words, lexicon}`.
+## `parallels` holds the same rows for each extra translation in `?p=`: `[{id, verses}]`.
+## The rest covers verses `from_verse..to_verse`, shaped as `Web.Study` documents:
+## `study` (words and lexicon), `commentary` (the `?c=` commentator), `confessions`,
+## `cross_references`.
 struct ChapterProps
   book: Text
   chapter: Int
@@ -68,7 +70,11 @@ struct ChapterProps
   highlight: Bool
   translation: Text
   verses: Json
+  parallels: Json
   study: Json
+  commentary: Json
+  confessions: Json
+  cross_references: Json
 end
 
 ## Props for the `NotFound` page.
@@ -290,43 +296,64 @@ fn parse_verse_range(vmax: Int, raw: Text) : Option((Int, Int))
   end
 end
 
-## Original-language words for verses `v_from..v_to` with decoded morphology, plus one lexicon
-## entry per distinct word. Point reads only, so a verse selection stays fast.
-fn study_json(
+## The `Chapter` props the request asked for; props left out of a partial reload are `Json.Null`.
+fn chapter_props(
+  req: Api.Request,
   store: Modb.Store,
+  release: Text,
   book: Text,
   ch: Int,
   v_from: Int,
-  v_to: Int
-) : Result(Json, Text)
-  var verse_words = []
-  var lexicon = []
-  var seen = {}
-  var vn = v_from
-  while vn <= v_to and vn < v_from + study_verse_cap
-    if try Corpus.read_words(store, book, ch, vn) is Some(Json.Object(row))
-      lang = Json.Object(row).text_at("language") or "grc"
-      var words = []
-      for wd in Json.Object(row).list_at("words") or []
-        decoded = Morphology.decode_morphology(wd.text_at("morphology") or "", Some(lang))
-        words = words.append(
-          Json.Object(fields_of(wd).set("morphologyDecoded", Json.String(decoded.summary)))
-        )
-        code = (wd.text_at("stepStrongs") or "").trim.ascii_uppercase
-        if not code.empty? and seen.get(code) == None
-          seen = seen.set(code, true)
-          if try Corpus.read_lexicon_exact(store, code) is Some(entry)
-            lexicon = lexicon.append(entry)
-          end
-        end
-      end
-      verse_words = verse_words.append(
-        Json.Object(row.set("verse", Json.int(vn)).set("words", Json.Array(words)))
-      )
-    end
-    vn = vn + 1
+  v_to: Int,
+  highlight?: Bool,
+  tr_id: Text,
+  only: Option(List(Text))
+) : Result(ChapterProps, Text)
+  parallel_ids = (query_param(req, "p") or "").split(",").filter(fn(id)
+    not id.empty? and id != tr_id and id.chars.all?(fn(c) "abcdefghijklmnopqrstuvwxyz0123456789-".chars.contains?(c) end)
+  end)
+  verses = if wants?(only, "verses")
+    Json.Array(try Corpus.read_chapter_verses(store, tr_id, book, ch))
+  else
+    Json.Null
   end
-  Ok(Json.Object({"words": Json.Array(verse_words), "lexicon": Json.Array(lexicon)}))
+  parallels = if wants?(only, "parallels")
+    try Study.parallels(store, book, ch, parallel_ids)
+  else
+    Json.Null
+  end
+  study = if wants?(only, "study"): try Study.words(store, book, ch, v_from, v_to) else: Json.Null
+  commentary = if wants?(only, "commentary")
+    try Study.commentary(store, release, book, ch, v_from, v_to, query_param(req, "c"))
+  else
+    Json.Null
+  end
+  confessions = if wants?(only, "confessions")
+    try Study.confessions(store, book, ch, v_from, v_to)
+  else
+    Json.Null
+  end
+  cross_references = if wants?(only, "cross_references")
+    try Study.cross_references(store, release, book, ch, v_from, v_to)
+  else
+    Json.Null
+  end
+  Ok(
+    ChapterProps(
+      book: book,
+      chapter: ch,
+      from_verse: v_from,
+      to_verse: v_to,
+      highlight: highlight?,
+      translation: tr_id,
+      verses: verses,
+      parallels: parallels,
+      study: study,
+      commentary: commentary,
+      confessions: confessions,
+      cross_references: cross_references
+    )
+  )
 end
 
 fn chapter_response(
@@ -392,7 +419,8 @@ fn chapter_response(
 
   only = partial_only(req, "Chapter")
   first_load? = not Inertia.request?(req)
-  needs_catalog? = first_load? or only == None or wants?(only, "verses") or wants?(only, "translation")
+  needs_catalog? = first_load? or wants?(only, "verses") or wants?(only, "translation") or
+    wants?(only, "parallels")
   catalog = if needs_catalog?
     case Corpus.read_catalog(store)
       Ok(c): c
@@ -416,32 +444,10 @@ fn chapter_response(
     end
   end
 
-  verses = if wants?(only, "verses")
-    case Corpus.read_chapter_verses(store, tr_id, binfo.id, ch)
-      Ok(rows): Json.Array(rows)
-      Error(m): return unavailable(req, m)
-    end
-  else
-    Json.Null
+  props = case chapter_props(req, store, release, binfo.id, ch, v_from, v_to, highlight?, tr_id, only)
+    Ok(p): p
+    Error(m): return unavailable(req, m)
   end
-  study = if wants?(only, "study")
-    case study_json(store, binfo.id, ch, v_from, v_to)
-      Ok(j): j
-      Error(m): return unavailable(req, m)
-    end
-  else
-    Json.Null
-  end
-  props = ChapterProps(
-    book: binfo.id,
-    chapter: ch,
-    from_verse: v_from,
-    to_verse: v_to,
-    highlight: highlight?,
-    translation: tr_id,
-    verses: verses,
-    study: study
-  )
   shared = if only == None: Some(shared_props(release, catalog)) else: None
   render(req, rf, release, "Chapter", props.to_json, shared, page)
 end

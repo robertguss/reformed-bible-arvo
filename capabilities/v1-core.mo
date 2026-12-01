@@ -7,7 +7,11 @@ get_commentary_spec,
 handle_list_resources,
 handle_resolve_reference,
 handle_get_passage,
-handle_get_commentary
+handle_get_commentary,
+CommentarySectionEntry(..),
+work_entries,
+first_page,
+entry_value
 use Arvo.Action
 use Capabilities.Errors
 use Capabilities.PublicAction
@@ -17,6 +21,7 @@ use Domain.Cursor
 use Domain.Envelope
 use Domain.Reference
 use Json
+use Modb
 
 commentary_section_cap = 3
 commentary_character_cap = 12000
@@ -394,6 +399,80 @@ fn render_commentary_md(item_json: Json) : Text
   lines.join("\n")
 end
 
+## One work's section parts meeting `passages` (directly or through a harmony parallel) within
+## `chapters`, ordered by where each first meets the passage.
+fn work_entries(
+  store: Modb.Store,
+  work: Json,
+  passages: List(Reference.Passage),
+  chapters: List(Reference.ChapterRef)
+) : Result(List(CommentarySectionEntry), Text)
+  wid = work.text_at("id") or ""
+  var found_map = {}
+  var found_list = []
+  for ch in chapters
+    for ck in try Corpus.read_commentary_idx(store, wid, ch.book, ch.chapter)
+      if try Corpus.read_commentary_section(store, ck) is Some(sec)
+        sref = sec.text_at("ref") or ""
+        if not sref.empty? and found_map.get(sref) == None
+          pars = (sec.list_at("parallels") or []).filter_map(fn(x)
+            case x
+              Json.String(s): Some(s)
+              Json.Null | Json.Boolean(_) | Json.Number(_) | Json.Array(_) | Json.Object(_): None
+            end
+          end)
+          if [sref].concat(pars).any?(fn(r) Reference.overlaps_any?(r, passages) end)
+            found_map = found_map.set(sref, true)
+            found_list = found_list.append(sec)
+          end
+        end
+      end
+    end
+  end
+  ordered = found_list.sort_by(fn(sec)
+    (mo, oo) = earliest_meeting_ord(sec, passages)
+    (mo * 1000000000) + oo
+  end)
+  var entries = []
+  for sec in ordered
+    entries = entries.concat(split_section_parts(work, sec))
+  end
+  Ok(entries)
+end
+
+## The leading entries that fit one response under the section and character caps.
+fn first_page(entries: List(CommentarySectionEntry)) : List(CommentarySectionEntry)
+  var page = []
+  var page_chars = 0
+  for entry in entries
+    elen = entry_char_len(entry)
+    break if page.size >= commentary_section_cap
+    break if not page.empty? and page_chars + elen > commentary_character_cap
+    page = page.append(entry)
+    page_chars += elen
+  end
+  page
+end
+
+## The public JSON value of one commentary entry, with links rooted at `origin`.
+fn entry_value(origin: Text, e: CommentarySectionEntry) : Json
+  lnk = Reference.link_of(origin, e.ref)
+  var val = {
+    "ref": Json.String(e.ref),
+    "display": Json.String(lnk.text_at("display") or e.ref),
+    "url": Json.String(lnk.text_at("url") or "#{origin}/")
+  }
+  if not e.parallels.empty?
+    val = val.set("parallels", Json.Array(e.parallels.map(fn(pr) Reference.link_of(origin, pr) end)))
+  end
+  case (e.part_idx, e.part_of)
+    (Some(pi), Some(po)):
+      val = val.set("part", Json.Object({"index": Json.int(pi), "of": Json.int(po)}))
+    (_, _): Unit
+  end
+  Json.Object(val.set("paragraphs", Json.Array(e.paragraphs)).set("notes", Json.Array(e.notes)))
+end
+
 ## Implements `get_commentary` matching v1 overlap/parallel handling, caps, and covering lead line.
 fn handle_get_commentary(
   cenv: PublicAction.CorpusEnv,
@@ -417,49 +496,13 @@ fn handle_get_commentary(
   var all_entries = []
   var resources = []
   for work in works
-    wid = work.text_at("id") or ""
-    var found_map = {}
-    var found_list = []
-    for ch in chapters
-      if not PublicAction.has_chapter?(work, ch)
-        continue
-      end
-      keys = try Corpus.read_commentary_idx(cenv.store, wid, ch.book, ch.chapter).map_error(
-        fn(m) Errors.CorpusUnavailable(message: m) end
-      )
-      for ck in keys
-        sec_opt = try Corpus.read_commentary_section(cenv.store, ck).map_error(
-          fn(m) Errors.CorpusUnavailable(message: m) end
-        )
-        if sec_opt is Some(sec)
-          sref = sec.text_at("ref") or ""
-          if not sref.empty? and found_map.get(sref) == None
-            pars = (sec.list_at("parallels") or []).filter_map(fn(x)
-              case x
-                Json.String(s): Some(s)
-                Json.Null | Json.Boolean(_) | Json.Number(_) | Json.Array(_) | Json.Object(_): None
-              end
-            end)
-            all_refs = [sref].concat(pars)
-            if all_refs.any?(fn(r) Reference.overlaps_any?(r, passages) end)
-              found_map = found_map.set(sref, true)
-              found_list = found_list.append(sec)
-            end
-          end
-        end
-      end
-    end
-    ordered = found_list.sort_by(fn(sec)
-      (mo, oo) = earliest_meeting_ord(sec, passages)
-      (mo * 1000000000) + oo
-    end)
-    for sec in ordered
-      for part in split_section_parts(work, sec)
-        all_entries = all_entries.append(part)
-      end
-    end
+    covered = chapters.filter(fn(ch) PublicAction.has_chapter?(work, ch) end)
+    entries = try work_entries(cenv.store, work, passages, covered).map_error(
+      fn(m) Errors.CorpusUnavailable(message: m) end
+    )
+    all_entries = all_entries.concat(entries)
     resources = resources.append(
-      PublicAction.coverage_entry(work, PublicAction.coverage_of(work, chapters, not found_list.empty?))
+      PublicAction.coverage_entry(work, PublicAction.coverage_of(work, chapters, not entries.empty?))
     )
   end
 
@@ -467,35 +510,9 @@ fn handle_get_commentary(
     return Error(Errors.InvalidCursor(cursor: cur_opt or "", reason: "malformed"))
   end
 
-  var page = []
-  var page_chars = 0
-  for entry in all_entries.drop(offset)
-    elen = entry_char_len(entry)
-    break if page.size >= commentary_section_cap
-    break if not page.empty? and page_chars + elen > commentary_character_cap
-    page = page.append(entry)
-    page_chars += elen
-  end
-
+  page = first_page(all_entries.drop(offset))
   items = page.map(fn(e)
-    lnk = Reference.link_of(origin, e.ref)
-    disp = lnk.text_at("display") or e.ref
-    url = lnk.text_at("url") or "#{origin}/"
-    var val = {
-      "ref": Json.String(e.ref),
-      "display": Json.String(disp),
-      "url": Json.String(url)
-    }
-    if not e.parallels.empty?
-      val = val.set("parallels", Json.Array(e.parallels.map(fn(pr) Reference.link_of(origin, pr) end)))
-    end
-    case (e.part_idx, e.part_of)
-      (Some(pi), Some(po)):
-        val = val.set("part", Json.Object({"index": Json.int(pi), "of": Json.int(po)}))
-      (_, _): Unit
-    end
-    val = val.set("paragraphs", Json.Array(e.paragraphs)).set("notes", Json.Array(e.notes))
-    vj = Json.Object(val)
+    vj = entry_value(origin, e)
     Envelope.EnvelopeItem(
       value: vj,
       attribution: PublicAction.attribution_of(e.work),

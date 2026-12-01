@@ -74,6 +74,23 @@ test "Chapter page serves HTML with a server body, Inertia JSON, partial reloads
   first_word = (first_words.list_at("words") or []).first or stop "first word"
   assert not (first_word.text_at("morphologyDecoded") or "").empty?
 
+  assert not (doc.text_at("props.commentary.work") or "").empty?
+  assert not (doc.list_at("props.commentary.available") or []).empty?
+  first_section = (doc.list_at("props.commentary.sections") or []).first or stop "commentary section"
+  assert (first_section.text_at("url") or "").starts_with?("/romans/8/")
+  assert doc.int_at("props.confessions.total") == Some(2)
+  first_article = (doc.list_at("props.confessions.articles") or []).first or stop "confession article"
+  assert (first_article.text_at("url") or "").starts_with?("/confessions/")
+  assert first_article.list_at("citedVerses") == Some([Json.String("Rom.8.28")])
+  first_xref = (doc.list_at("props.cross_references.items") or []).first or stop "cross reference"
+  assert first_xref.text_at("from") == Some("Rom.8.28") and (first_xref.text_at("url") or "").starts_with?("/")
+  assert (doc.list_at("props.cross_references.items") or []).size == 25
+  assert doc.int_at("props.cross_references.total") == Some(28)
+  more_cursor = doc.text_at("props.cross_references.cursor") or stop "cross reference cursor"
+  (_cm, more) = WebTest.send(client, app, get("/v1/cross-references/Romans%208:28?cursor=#{more_cursor}"))
+  assert (page_json(more).list_at("items") or []).size == 3
+  assert doc.list_at("props.parallels") == Some([])
+
   (_c4, partial) = WebTest.send(
     client,
     app,
@@ -123,6 +140,22 @@ test "Unknown books, chapters, verses and translations resolve to NotFound or th
   assert page_json(kjv).text_at("props.translation") == Some("kjv")
   (_c2, unknown) = WebTest.send(client, app, xhr("/romans/8/28?t=nope"))
   assert page_json(unknown).text_at("props.translation") == Some("bsb")
+
+  (_cp, compared) = WebTest.send(client, app, xhr("/romans/16/24?p=kjv,nope,bsb"))
+  columns = page_json(compared).list_at("props.parallels") or []
+  assert columns.size == 1 and (columns.first or Json.Null).text_at("id") == Some("kjv")
+
+  (_cw, fallback) = WebTest.send(client, app, xhr("/romans/8/28?c=nope"))
+  default_work = page_json(fallback).text_at("props.commentary.work") or stop "default commentator"
+  (_cx, tab) = WebTest.send(
+    client,
+    app,
+    xhr("/romans/8/28?c=#{default_work}")
+      .with_header("X-Inertia-Partial-Component", "Chapter")
+      .with_header("X-Inertia-Partial-Data", "commentary")
+  )
+  assert prop_keys(page_json(tab)) == ["commentary"]
+  assert page_json(tab).text_at("props.commentary.work") == Some(default_work)
 
   (_c3, home) = WebTest.send(client, app, get("/"))
   assert home.status == 200 and home.text.contains?("SoftwareApplication")

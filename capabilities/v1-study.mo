@@ -14,7 +14,8 @@ handle_get_confession_article,
 handle_get_confession_outline,
 handle_get_cross_references,
 handle_get_verse_words,
-handle_get_lexicon_entry
+handle_get_lexicon_entry,
+format_article_json
 use Arvo.Action
 use Capabilities.Errors
 use Capabilities.PublicAction

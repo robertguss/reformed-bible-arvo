@@ -9,8 +9,12 @@ export interface SharedProps {
 export interface ChapterProps {
   book: string;
   chapter: number;
+  commentary: unknown;
+  confessions: unknown;
+  cross_references: unknown;
   from_verse: number;
   highlight: boolean;
+  parallels: unknown;
   study: unknown;
   to_verse: number;
   translation: string;

@@ -1,6 +1,7 @@
 ---
 title: Page handlers read the corpus directly, not through capabilities
 date: 2026-12-01
+last_updated: 2026-12-01
 category: performance-issues
 module: web/pages
 problem_type: performance_issue
@@ -61,5 +62,7 @@ The slow part was never storage. It was the per-request catalog parse and the en
 
 ## Related Issues
 
-- `/v1/commentary` and `/v1/study` are still slow for the same reason. Caching the parsed catalog, or storing a slim catalog key at the next corpus repack, would help every capability.
+- A second cause surfaced a day later and is fixed: `Books.all_books()` rebuilt the 66-book table on every call, and every reference lookup called it several times, so `Reference.parse_osis` cost 2.2 ms. Any code formatting 25 links paid 70 ms for it. The table is now a module constant with an id index (`book_table`, `book_index` in `domain/books.mo`) and a parse costs 0.16 ms. This cut `/v1/commentary` from about 840 ms to 250 ms and `/v1/cross-references` from 240 ms to 117 ms.
+- A Mo function that returns a large literal builds it again on each call. Put lookup tables in a module-level constant.
+- `/v1` endpoints still carry about 100 ms of catalog parse and envelope work. Caching the parsed catalog, or storing a slim catalog key at the next corpus repack, would help every capability.
 - Psalm 119 is over the 150 ms budget at its slowest. Not yet profiled; a first load builds its 176 verses both as an HTML body and as JSON props, which is the likely cost.
