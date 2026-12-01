@@ -228,7 +228,7 @@ fn passage_page(
     if row.bool_at("absent") == Some(true)
       note = row.text_at("note") or "Not in this translation."
       verse_html = verse_html.append(
-        "<p class=\"#{cls}\" id=\"v#{vn}\"><sup class=\"vnum\">#{vn}</sup><em class=\"absent\">#{Seo.escape_html(note)}</em></p>"
+        "<p class=\"#{cls}\" id=\"v#{vn}\"><span class=\"vnum\">#{vn}</span><em class=\"absent\">#{Seo.escape_html(note)}</em></p>"
       )
     else
       runs = row.path("text") or Json.Array([])
@@ -236,7 +236,7 @@ fn passage_page(
         plain_acc = plain_acc.append("#{vn} #{Envelope.plain_runs(runs)}")
       end
       verse_html = verse_html.append(
-        "<p class=\"#{cls}\" id=\"v#{vn}\"><sup class=\"vnum\">#{vn}</sup>#{render_runs_html(runs)}</p>"
+        "<p class=\"#{cls}\" id=\"v#{vn}\"><span class=\"vnum\">#{vn}</span>#{render_runs_html(runs)}</p>"
       )
     end
   end

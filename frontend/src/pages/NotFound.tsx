@@ -1,12 +1,15 @@
+import { Head, Link } from "@inertiajs/react";
 import type { NotFoundPageProps } from "../arvo.gen";
+import { SITE_NAME } from "../lib/books";
 
 export default function NotFound({ title, message }: NotFoundPageProps) {
   return (
-    <main className="ssr-main">
-      <h1 className="text-2xl">{title}</h1>
+    <main className="reader">
+      <Head title={`${title} — ${SITE_NAME}`} />
+      <h1 className="reader-title">{title}</h1>
       <p>{message}</p>
       <p>
-        <a href="/romans/1">Open Romans 1</a>
+        <Link href="/romans/1">Open Romans 1</Link>
       </p>
     </main>
   );
