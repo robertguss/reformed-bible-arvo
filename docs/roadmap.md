@@ -92,10 +92,11 @@ flowchart TB
 - Dynamic `Arvo.Seo` OpenGraph/Twitter tags + `sitemap.xml`, Cloudflare-friendly `ETag`/`Cache-Control`, parity tests against `tests/parity/cases.json`, `Arvo.Testing.Eval`, staging deploy.
 
 ### Phase 5: GOAT Study Workbench UI
-- React 19 + Inertia v2 + Tailwind v4 typed via `arvo contracts --check`.
-- Book-quality typography (paragraphs, poetry, themes, font/measure, distraction-free), Book/Chapter picker, `⌘K` palette, Shift-click multi-verse select, Parallel Translations.
-- Interactive Word Study + Concordance drawer, Chapter-aware Multi-Commentary Tabs + Spelling toggle, Bidirectional Confessions + inline proofs, Inline-preview Cross-References, `textkeel` doctrinal chips, Copy with Citation, "Study with Your AI" MCP popover.
-- Verified with `.feature.md` + `Arvo.Mobrowse.E2e` desktop/mobile pixel parity & SEO assertions.
+Built in slices; see [phase-5-report.md](phase-5-report.md).
+- **5a to 5c, done:** React 19 + Inertia v2 + Tailwind v4 typed via `arvo contracts`. Reader with book and chapter picker, shift-click multi-verse selection, parallel translations, font size, dark colours and focus mode. Word study with a concordance sheet, chapter-aware multi-commentary tabs, confessions both ways with proof texts, cross-references with inline preview, `Ctrl/⌘K` palette, search page, copy with citation, "Study with your AI" dialog, Content-Security-Policy.
+- **5d, next:** paragraph and poetry typography, which needs a new dataset release.
+- **Moved to Phase 7, no data yet:** modernized-spelling toggle, tapping an English word, `textkeel` doctrinal chips.
+- Verified with `.feature.md` specs, Playwright at phone and desktop widths with axe and pixel parity, Stryker, and `arvo verify --tier full`. Interactive checks use Playwright, not MoBrowse, which does not run React bundles.
 
 ### Phase 6: Living Study Layer (`study.modb`)
 - Personal highlights + TipTap Markdown study notes + Sermon Prep export (`R7`).
