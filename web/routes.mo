@@ -42,7 +42,7 @@ use Web.HttpCache
 use Web.RateLimitStore
 use Web.Ssr
 
-default_archive_url = "https://github.com/reformed-bible/dataset/releases/download/2026-11-05-6f37c5cc/dataset-2026-11-05-6f37c5cc.zip"
+default_archive_url = "https://github.com/robertguss/reformed-bible-study/releases/download/dataset-2026-12-01-a6eb63cb/dataset-2026-12-01-a6eb63cb.zip"
 
 fn origin_of(env: Env) : Text
   raw = (env.get("ORIGIN") or "").trim
@@ -257,7 +257,7 @@ end
 fn get_openapi(req: Api.Request, rf: ReadFiles, env: Env) : Api.Response
   rel = case PublicAction.load_corpus_env(rf, Corpus.corpus_path_from_env(env))
     Ok(ce): ce.release
-    Error(_): "2026-11-05"
+    Error(_): "2026-12-01"
   end
   doc = Registry.openapi_document(origin_of(env))
   HttpCache.apply_public_cache(req, rel, Api.encoded_json_response(200, doc), true)

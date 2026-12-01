@@ -134,10 +134,11 @@ async function run() {
   try {
     const health = await waitForHealth();
     const manifest = JSON.parse(fs.readFileSync(path.join(REPO_ROOT, "dist", "corpus.manifest.json"), "utf8"));
+    const lock = JSON.parse(fs.readFileSync(path.join(REPO_ROOT, "data-lock", "release.lock.json"), "utf8"));
 
-    await check("/health matches real release 2026-11-05-6f37c5cc, 36 resources, 280164 FTS docs", async () => {
+    await check(`/health matches real release ${lock.release}, 36 resources, 280164 FTS docs`, async () => {
       assert.equal(health.release, manifest.release);
-      assert.equal(health.release, "2026-11-05-6f37c5cc");
+      assert.equal(health.release, lock.release);
       assert.equal(health.resources, 36);
       assert.equal(health.ftsDocs, manifest.fts_doc_count);
       assert.equal(health.ftsDocs, 280164);
@@ -159,7 +160,7 @@ async function run() {
       assert.ok(md.includes("Berean Standard Bible"));
       assert.equal(headers.get("access-control-allow-origin"), "*");
       const etag = headers.get("etag");
-      assert.ok(etag && etag.startsWith('W/"rbs-2026-11-05-6f37c5cc-'));
+      assert.ok(etag && etag.startsWith(`W/"rbs-${lock.release}-`));
       const res304 = await fetchJson("/v1/passages/Romans%208:28", { "If-None-Match": etag });
       assert.equal(res304.status, 304);
       assert.equal(res304.text, "");
@@ -468,7 +469,7 @@ async function run() {
         params: { uri: "corpus://release/manifest" },
       });
       assert.equal(rr.status, 200);
-      assert.ok(rr.json?.result?.contents?.[0]?.text?.includes("2026-11-05-6f37c5cc"));
+      assert.ok(rr.json?.result?.contents?.[0]?.text?.includes(lock.release));
 
       const llms = await fetchJson("/llms.txt");
       assert.equal(llms.status, 200);

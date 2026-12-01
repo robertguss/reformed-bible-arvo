@@ -198,7 +198,7 @@ fn passage_page(
   eff_desc = if desc.empty?: "Read #{disp} with historical Reformed commentaries and cross-references." else: desc
   title = "#{disp} — Reformed Bible Study"
   seo = make_seo(title, eff_desc, canon, "article")
-    .with_json_ld(Seo.json_ld_article(title, eff_desc, canon, None, tr_title, "2026-11-05"))
+    .with_json_ld(Seo.json_ld_article(title, eff_desc, canon, None, tr_title, "2026-12-01"))
 
   body = """
     <h1>#{Seo.escape_html(binfo.chapter_name)} #{ch}</h1>
@@ -275,7 +275,7 @@ fn confession_article_page(origin: Text, confession_title: Text, article: Json) 
   seo = case q_opt
     Some(qj): base_seo.with_json_ld(Seo.json_ld_faq([(Envelope.plain_runs(qj), plain_ans)]))
     None: base_seo.with_json_ld(
-      Seo.json_ld_article(cit, desc, canon, None, cid.ascii_uppercase, "2026-11-05")
+      Seo.json_ld_article(cit, desc, canon, None, cid.ascii_uppercase, "2026-12-01")
     )
   end
 

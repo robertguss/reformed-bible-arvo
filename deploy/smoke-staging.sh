@@ -3,6 +3,8 @@ set -euo pipefail
 
 BASE_URL="${1:-https://reformed-bible-staging.exe.xyz}"
 BASE_URL="${BASE_URL%/}"
+ROOT="$(cd "$(dirname "$0")/.." && pwd)"
+EXPECTED_RELEASE="$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["release"])' "${ROOT}/data-lock/release.lock.json")"
 
 echo "=== Reformed Bible Study v2 Smoke Suite: ${BASE_URL} ==="
 
@@ -11,11 +13,11 @@ trap 'rm -rf "$TMP_DIR"' EXIT
 
 # 1. /health
 curl -sfS "${BASE_URL}/health" -o "${TMP_DIR}/health.json"
-python3 - "${TMP_DIR}/health.json" <<'PY'
+python3 - "${TMP_DIR}/health.json" "${EXPECTED_RELEASE}" <<'PY'
 import json, sys
 h = json.load(open(sys.argv[1]))
 assert h["status"] == "ok", h
-assert h["release"] == "2026-11-05-6f37c5cc", h
+assert h["release"] == sys.argv[2], h
 assert h["resources"] == 36, h
 assert h["ftsDocs"] == 280164, h
 print("PASS [1] /health:", h)
@@ -127,7 +129,11 @@ echo "PASS [8b] /robots.txt + SSR /romans/8/28 + /confessions/hc/Q1"
 #    props, partial reload, confession article with proofs
 curl -sfS -D "${TMP_DIR}/page.hdrs" "${BASE_URL}/romans/8/28" -o "${TMP_DIR}/page.html"
 grep -q '<div id="app" data-page="' "${TMP_DIR}/page.html"
-grep -q 'class="verse selected" id="v28"' "${TMP_DIR}/page.html"
+grep -q '<p class="para para-p"><span id="v28" class="verse selected">' "${TMP_DIR}/page.html"
+curl -sfS "${BASE_URL}/psalms/3" -o "${TMP_DIR}/ps3.html"
+for cls in 'para-d' 'para-q1 para-gap' 'para-q2' 'para-qr'; do
+  grep -q "${cls}" "${TMP_DIR}/ps3.html"
+done
 grep -qi '^vary: .*x-inertia' "${TMP_DIR}/page.hdrs"
 ASSET=$(grep -o '/assets/main-[A-Za-z0-9_-]*\.js' "${TMP_DIR}/page.html" | head -n1)
 test -n "${ASSET}"
