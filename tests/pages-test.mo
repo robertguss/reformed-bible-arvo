@@ -47,8 +47,8 @@ test "Chapter page serves HTML with a server body, Inertia JSON, partial reloads
   assert html.status == 200
   assert (html.header("Content-Type") or "").starts_with?("text/html")
   assert html.text.contains?("<div id=\"app\" data-page=\"")
-  assert html.text.contains?("class=\"verse selected\" id=\"v28\"")
-  assert html.text.contains?("class=\"verse\" id=\"v29\"")
+  assert html.text.contains?("<p class=\"para para-p\"><span id=\"v28\" class=\"verse selected\">")
+  assert html.text.contains?("</span> <span id=\"v29\" class=\"verse\">")
   assert html.text.contains?("og:title")
   assert html.text.contains?("rel=\"icon\"")
   assert (html.header("Content-Security-Policy") or "").starts_with?("default-src 'none'; script-src 'self';")

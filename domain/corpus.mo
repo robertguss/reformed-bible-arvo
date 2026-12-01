@@ -9,6 +9,7 @@ get_json,
 prefix_scan_json,
 read_release,
 read_catalog,
+read_catalog_slim,
 read_build_manifest,
 read_books_meta,
 read_chapter_verses,
@@ -118,6 +119,16 @@ fn read_catalog(store: Modb.Store) : Result(List(Json), Text)
   doc = try cat.or_fail("missing meta/catalog in corpus.modb")
   list = try doc.list_at("resources").or_fail("missing resources in meta/catalog")
   Ok(list)
+end
+
+## Reads `meta["catalog_slim"]`, the catalog without each resource's `ingested` chapter lists,
+## which pages do not need. Falls back to the full catalog for a corpus packed without it.
+fn read_catalog_slim(store: Modb.Store) : Result(List(Json), Text)
+  slim = try get_json(store, "meta", "catalog_slim")
+  case slim
+    Some(doc): doc.list_at("resources").or_fail("missing resources in meta/catalog_slim")
+    None: read_catalog(store)
+  end
 end
 
 ## Reads `meta["build_manifest"]`.

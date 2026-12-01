@@ -198,7 +198,7 @@ fn not_found(
   title: Text,
   message: Text
 ) : Api.Response
-  catalog = case Corpus.read_catalog(store)
+  catalog = case Corpus.read_catalog_slim(store)
     Ok(c): c
     Error(m): return unavailable(req, m)
   end

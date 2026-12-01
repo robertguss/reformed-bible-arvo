@@ -22,6 +22,7 @@ use Domain.Envelope
 use Domain.Reference
 use Json
 use Modb
+use Web.ScriptureHtml
 
 ## One page's server-rendered content: HTTP status, SEO head metadata, and inner HTML.
 struct PageHtml
@@ -178,27 +179,11 @@ fn passage_page(
   canon = "#{origin}#{Books.passage_path(binfo.id, ch, v_from, binfo.id, ch, v_to)}"
 
   rows = try Corpus.read_chapter_verses(store, tr_id, binfo.id, ch)
-  var verse_html = []
   var plain_acc = []
   for row in rows
     vn = row.int_at("verse") or 0
-    cls = if highlight? and vn >= v_from and vn <= v_to: "verse selected" else: "verse"
-    if row.text_at("heading") is Some(hd)
-      verse_html = verse_html.append("<h2 class=\"section-heading\">#{Seo.escape_html(hd)}</h2>")
-    end
-    if row.bool_at("absent") == Some(true)
-      note = row.text_at("note") or "Not in this translation."
-      verse_html = verse_html.append(
-        "<p class=\"#{cls}\" id=\"v#{vn}\"><span class=\"vnum\">#{vn}</span><em class=\"absent\">#{Seo.escape_html(note)}</em></p>"
-      )
-    else
-      runs = row.path("text") or Json.Array([])
-      if vn >= v_from and vn <= v_to
-        plain_acc = plain_acc.append("#{vn} #{Envelope.plain_runs(runs)}")
-      end
-      verse_html = verse_html.append(
-        "<p class=\"#{cls}\" id=\"v#{vn}\"><span class=\"vnum\">#{vn}</span>#{render_runs_html(runs)}</p>"
-      )
+    if vn >= v_from and vn <= v_to and row.bool_at("absent") != Some(true)
+      plain_acc = plain_acc.append("#{vn} #{Envelope.plain_runs(row.path("text") or Json.Array([]))}")
     end
   end
 
@@ -219,7 +204,7 @@ fn passage_page(
     <h1>#{Seo.escape_html(binfo.chapter_name)} #{ch}</h1>
     <p class="meta">#{Seo.escape_html(disp)} · OSIS: <code>#{Seo.escape_html(Reference.to_osis(pas))}</code> · #{Seo.escape_html(tr_title)}</p>
     <article class="scripture">
-      #{verse_html.join("\n")}
+      #{ScriptureHtml.chapter_html(rows, v_from, v_to, highlight?)}
     </article>
     <section class="card">
       <h2>Commentaries on #{Seo.escape_html(binfo.chapter_name)} #{ch}</h2>

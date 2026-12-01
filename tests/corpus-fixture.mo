@@ -266,6 +266,7 @@ fn seed_fixture(files: Files) : Text
       Json.Object({
         "verse": Json.int(28),
         "heading": Json.String("More Than Conquerors"),
+        "blocks": Json.Array([Json.Object({"at": Json.int(0), "style": Json.String("p")})]),
         "text": Json.Array([
           Json.Object({
             "text": Json.String(

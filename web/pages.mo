@@ -259,7 +259,7 @@ fn chapter_response(
   needs_catalog? = first_load? or PageShell.wants?(only, "verses") or PageShell.wants?(only, "translation") or
     PageShell.wants?(only, "parallels")
   catalog = if needs_catalog?
-    case Corpus.read_catalog(store)
+    case Corpus.read_catalog_slim(store)
       Ok(c): c
       Error(m): return PageShell.unavailable(req, m)
     end
