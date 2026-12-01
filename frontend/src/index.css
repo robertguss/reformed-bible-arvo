@@ -201,9 +201,65 @@
   }
   .scripture .verse {
     border-radius: 0.25rem;
+    box-decoration-break: clone;
+    -webkit-box-decoration-break: clone;
     cursor: pointer;
     margin: 0;
+    padding: 0.1rem 0;
+  }
+  .scripture .verse-row,
+  .scripture .para-v .verse {
     padding: 0.1rem 0.25rem;
+  }
+  .scripture .para-v .verse {
+    display: block;
+  }
+  .scripture .para {
+    margin: 0.6em 0 0;
+  }
+  .scripture .para-v,
+  .scripture .para-m,
+  .scripture .para-mi,
+  .scripture .para-nb,
+  .scripture .para-q1,
+  .scripture .para-q2,
+  .scripture .para-q3,
+  .scripture .para-qr,
+  .scripture .para-li1,
+  .scripture .para-li2 {
+    margin-top: 0;
+  }
+  .scripture .para-gap {
+    margin-top: 0.9em;
+  }
+  .scripture .para-q1 {
+    padding-left: 2.5em;
+    text-indent: -1.5em;
+  }
+  .scripture .para-q2 {
+    padding-left: 3.5em;
+    text-indent: -1.5em;
+  }
+  .scripture .para-q3 {
+    padding-left: 4.5em;
+    text-indent: -1.5em;
+  }
+  .scripture .para-qr {
+    text-align: right;
+  }
+  .scripture .para-pc {
+    text-align: center;
+  }
+  .scripture .para-d {
+    font-style: italic;
+  }
+  .scripture .para-mi,
+  .scripture .para-pi1,
+  .scripture .para-li1 {
+    padding-left: 1.5em;
+  }
+  .scripture .para-li2 {
+    padding-left: 3em;
   }
   .scripture .verse:hover {
     background: var(--color-hover);
@@ -218,6 +274,9 @@
     font-size: 0.7em;
     margin-right: 0.35em;
     vertical-align: super;
+  }
+  .scripture .verse-start {
+    white-space: nowrap;
   }
   .scripture .selected .vnum {
     color: var(--color-ink);

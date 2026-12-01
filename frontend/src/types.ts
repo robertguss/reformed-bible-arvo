@@ -9,6 +9,7 @@ export interface VerseRow {
   text?: TextRun[];
   absent?: boolean;
   note?: string;
+  blocks?: { at: number; style: string }[];
 }
 
 export interface Word {

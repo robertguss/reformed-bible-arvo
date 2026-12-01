@@ -147,7 +147,7 @@ async function run(browser, viewport) {
   await scenario("shift-click extends the selection to a range", async () => {
     await page.locator("#v28").click({ modifiers: ["Shift"] });
     await page.waitForURL("**/romans/8/28-31");
-    if ((await page.locator(".verse.selected").count()) !== 4) throw new Error("expected 4 selected verses");
+    if ((await page.locator(".verse.selected[id]").count()) !== 4) throw new Error("expected 4 selected verses");
   });
 
   await scenario("a word opens its lexicon entry and concordance at a shareable URL", async () => {
@@ -445,6 +445,48 @@ async function run(browser, viewport) {
   await scenario("a search that finds nothing says so and explains whole-word matching", async () => {
     await page.goto(`${base}/search?q=zzyzx`, { waitUntil: "networkidle" });
     await page.getByRole("status").getByText("Nothing in Scripture has all of").waitFor();
+  });
+
+  await scenario("a psalm is set as a title and indented lines, and a verse spans its lines", async () => {
+    await page.goto(`${base}/psalms/3/1`, { waitUntil: "networkidle" });
+    await page.locator(".para-d", { hasText: "A Psalm of David" }).waitFor();
+    const lines = await page.locator(".verse.selected").count();
+    if (lines !== 3) throw new Error(`verse 1 is highlighted on ${lines} lines, expected 3`);
+    const [first, second] = await page.evaluate(() =>
+      ["q1", "q2"].map((style) => {
+        const line = document.querySelector(`.para-${style}`);
+        return parseFloat(getComputedStyle(line).paddingLeft) + parseFloat(getComputedStyle(line).textIndent);
+      }),
+    );
+    if (!(first > 0 && second > first)) throw new Error(`lines start at ${first}px and ${second}px`);
+    await capture("psalm");
+  });
+
+  await scenario("prose runs on in paragraphs, and any line of a verse selects it", async () => {
+    await page.goto(`${base}/romans/8`, { waitUntil: "networkidle" });
+    const verses = await page.locator(".para-p").first().locator(".verse[id]").count();
+    if (verses < 2) throw new Error(`the first paragraph holds ${verses} verse`);
+    await page.goto(`${base}/psalms/3`, { waitUntil: "networkidle" });
+    await page.locator(".para-q2 .verse").first().click();
+    await page.waitForURL(/\/psalms\/3\/1$/);
+    await page.waitForSelector("#v1.selected");
+  });
+
+  await scenario("the page the server sends is laid out as the reader lays it out", async () => {
+    const layout = (target) =>
+      target
+        .locator(".scripture .para")
+        .evaluateAll((paras) => paras.map((p) => `${p.className}: ${p.textContent.replace(/\s+/g, " ").trim()}`));
+    await page.goto(`${base}/psalms/3/1`, { waitUntil: "networkidle" });
+    const plain = await (await browser.newContext({ javaScriptEnabled: false })).newPage();
+    await plain.goto(`${base}/psalms/3/1`);
+    const [served, mounted] = [await layout(plain), await layout(page)];
+    await plain.context().close();
+    if (served.length < 10) throw new Error(`the server sent ${served.length} paragraphs`);
+    const differs = served.findIndex((line, index) => line !== mounted[index]);
+    if (differs !== -1 || served.length !== mounted.length) {
+      throw new Error(`paragraph ${differs}: served "${served[differs]}", mounted "${mounted[differs]}"`);
+    }
   });
 
   await scenario("an unknown confession answers 404 with a way back", async () => {

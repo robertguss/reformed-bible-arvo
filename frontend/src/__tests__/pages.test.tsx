@@ -127,7 +127,7 @@ describe("page payloads exported from Mo", () => {
   it("renders a chapter without a selection and Hebrew right to left", () => {
     const { reader, words } = render(fixture<ChapterPageProps>("Chapter/genesis_1"));
     expect(reader).not.toContain("verse selected");
-    expect(reader).toContain("In the beginning God created the heavens and the earth.");
+    expect(reader).toContain("</button>In</span> the beginning God created the heavens and the earth.");
     expect(words).toContain('dir="rtl"');
     expect(words).toContain('lang="he"');
     expect(words).toContain("Genesis 1:1");
