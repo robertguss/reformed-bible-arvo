@@ -1,6 +1,7 @@
 import { Link } from "@inertiajs/react";
 import { type Book, SITE_NAME, type Source } from "../lib/books";
 import { loadPrefs } from "../lib/prefs";
+import { AiStudy } from "./AiStudy";
 import { Palette } from "./Palette";
 import { ReferenceBox } from "./ReferenceBox";
 
@@ -21,6 +22,7 @@ export function SiteHeader({ books, sources }: { books: Book[]; sources: Source[
       </nav>
       <ReferenceBox books={books} />
       <Palette books={books} sources={sources} translation={prefs.translation} />
+      <AiStudy />
     </header>
   );
 }

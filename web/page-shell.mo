@@ -129,7 +129,7 @@ fn query_param(req: Api.Request, name: Text) : Option(Text)
 end
 
 fn inertia_config(rf: ReadFiles, seo: Seo.SeoMeta) : Inertia.InertiaConfig
-  head = Seo.render_head_tags(seo)
+  head = "#{Seo.render_head_tags(seo)}\n  <link rel=\"icon\" type=\"image/svg+xml\" href=\"/assets/favicon-v1.svg\">"
   fallback = Inertia.InertiaConfig(
     app_title: seo.title,
     version: "unbuilt",

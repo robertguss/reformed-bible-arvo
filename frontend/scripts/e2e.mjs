@@ -47,7 +47,10 @@ const report = {
 };
 
 async function run(browser, viewport) {
-  const context = await browser.newContext({ viewport });
+  const context = await browser.newContext({
+    viewport,
+    permissions: ["clipboard-read", "clipboard-write"],
+  });
   const page = await context.newPage();
   const tag = viewport.name;
   page.on("console", (m) => {
@@ -306,7 +309,53 @@ async function run(browser, viewport) {
     });
   }
 
+  await scenario("the selected verses copy with their citation", async () => {
+    await page.goto(`${base}/romans/8/28`, { waitUntil: "networkidle" });
+    await page.locator(".study-passage").getByRole("button", { name: "Copy" }).click();
+    await page.locator(".study-passage").getByText("Copied").waitFor();
+    const copied = await page.evaluate(() => navigator.clipboard.readText());
+    if (!/^“And we know that God works .*” \(Romans 8:28, BSB\)$/.test(copied)) throw new Error(copied);
+  });
+
+  await scenario("the AI dialog gives the MCP address and a client configuration", async () => {
+    await page.getByRole("button", { name: "Study with your AI" }).click();
+    const dialog = page.getByRole("dialog", { name: "Study with your AI" });
+    await dialog.getByText(`${new URL(base).origin}/mcp`, { exact: true }).waitFor();
+    await capture("ai");
+    await dialog.getByRole("button", { name: "Copy configuration" }).click();
+    const config = JSON.parse(await page.evaluate(() => navigator.clipboard.readText()));
+    if (!config.mcpServers["reformed-bible"].url.endsWith("/mcp")) throw new Error("no MCP url copied");
+    await dialog.getByRole("button", { name: "Close" }).click();
+  });
+
+  await scenario("dark colours can be chosen and are remembered", async () => {
+    await page.getByRole("button", { name: "Display" }).click();
+    await page.getByRole("button", { name: "Dark", exact: true }).click();
+    await page.getByRole("dialog", { name: "Display" }).getByRole("button", { name: "Close" }).click();
+    await page.reload({ waitUntil: "networkidle" });
+    const paper = await page.evaluate(() => getComputedStyle(document.body).backgroundColor);
+    if (paper !== "rgb(23, 21, 18)") throw new Error(`background ${paper}`);
+    await capture("dark");
+    await page.getByRole("button", { name: "Display" }).click();
+    await page.getByRole("button", { name: "Match device" }).click();
+    await page.getByRole("dialog", { name: "Display" }).getByRole("button", { name: "Close" }).click();
+  });
+
+  await scenario("focus mode leaves only the text and the way to the next chapter", async () => {
+    await page.getByRole("button", { name: "Display" }).click();
+    await page.getByRole("button", { name: "Read without the header and study column" }).click();
+    if (await page.locator(".app-header:visible, .study-pane:visible").count()) throw new Error("chrome still visible");
+    await capture("focus");
+    await page.getByRole("link", { name: "Romans 9 ›" }).click();
+    await page.waitForURL(/\/romans\/9$/);
+    if (await page.locator(".app-header:visible").count()) throw new Error("focus lost on the next chapter");
+    await page.keyboard.press("Escape");
+    await page.locator(".app-header").waitFor();
+    await page.goto(`${base}/romans/8/28`, { waitUntil: "networkidle" });
+  });
+
   await scenario("text size changes and is remembered", async () => {
+    await page.getByRole("button", { name: "Display" }).click();
     await page.getByRole("button", { name: "Larger text" }).click();
     const size = await page.locator(".scripture").getAttribute("data-size");
     await page.reload({ waitUntil: "networkidle" });

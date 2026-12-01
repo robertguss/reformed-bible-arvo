@@ -42,11 +42,15 @@ fn etag_matches?(if_none_match_opt: Option(Text), current_etag: Text) : Bool
   false
 end
 
+## Only this origin's own scripts, styles, fonts, images and requests; nothing inline, no framing.
+content_security_policy = "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; font-src 'self'; connect-src 'self'; manifest-src 'self'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'; object-src 'none'"
+
 ## Attaches standard baseline security headers to any HTTP response.
 fn apply_security_headers(res: Api.Response) : Api.Response
   res.with_header("X-Content-Type-Options", "nosniff")
     .with_header("X-Frame-Options", "DENY")
     .with_header("Referrer-Policy", "strict-origin-when-cross-origin")
+    .with_header("Content-Security-Policy", content_security_policy)
 end
 
 ## Applies immutable-release `Cache-Control`, `ETag`/`304`, CORS (when enabled), and security headers.

@@ -8,9 +8,11 @@ import {
   pathnameOf,
   withQuery,
 } from "../lib/books";
+import { quotation } from "../lib/cite";
+import type { VerseRow } from "../types";
 import { fixture } from "./fixtures";
 
-const { books } = fixture<ChapterPageProps>("Chapter/romans_8_28");
+const { books, verses } = fixture<ChapterPageProps>("Chapter/romans_8_28");
 const bookOf = (slug: string) => books.find((b) => b.slug === slug)!;
 
 describe("verse selection", () => {
@@ -51,5 +53,12 @@ describe("previous and next chapter", () => {
     expect(adjacentChapter(books, bookOf("romans"), 8, 1)?.chapter).toBe(9);
     expect(adjacentChapter(books, bookOf("genesis"), 1, -1)).toBeNull();
     expect(adjacentChapter(books, bookOf("revelation"), 22, 1)).toBeNull();
+  });
+});
+
+describe("copying with a citation", () => {
+  it("quotes only the selected verses and names the passage and translation", () => {
+    const copied = quotation(verses as VerseRow[], { from: 28, to: 29 }, "Romans 8:28-29", "bsb");
+    expect(copied).toMatch(/^“And we know that God works all things together .* among many brothers\.” \(Romans 8:28-29, BSB\)$/);
   });
 });

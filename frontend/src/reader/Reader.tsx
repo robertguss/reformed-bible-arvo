@@ -1,4 +1,4 @@
-import type { MouseEvent } from "react";
+import type { MouseEvent, ReactNode } from "react";
 import { type Selection, type Source } from "../lib/books";
 import { Attribution } from "../shell/Attribution";
 import type { Column, TextRun, VerseRow } from "../types";
@@ -10,6 +10,7 @@ interface Props {
   fontStep: number;
   sources: Source[];
   onSelect: (verse: number, extend: boolean) => void;
+  children?: ReactNode;
 }
 
 function VerseText({ row }: { row: VerseRow | undefined }) {
@@ -24,7 +25,7 @@ function VerseText({ row }: { row: VerseRow | undefined }) {
   );
 }
 
-export function Reader({ title, columns, selection, fontStep, sources, onSelect }: Props) {
+export function Reader({ title, columns, selection, fontStep, sources, onSelect, children }: Props) {
   const [primary, ...others] = columns;
   const lookups = others.map((column) => new Map(column.verses.map((row) => [row.verse, row])));
 
@@ -106,6 +107,7 @@ export function Reader({ title, columns, selection, fontStep, sources, onSelect 
           This chapter is not available in this translation.
         </p>
       ) : null}
+      {children}
       <footer className="mt-8">
         {columns.map((column) => (
           <Attribution key={column.id} source={sources.find((s) => s.id === column.id)} />

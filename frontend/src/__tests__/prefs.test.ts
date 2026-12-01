@@ -3,7 +3,7 @@ import { addPanel, movePanel, removePanel } from "../lib/panels";
 import { loadPrefs, savePrefs } from "../lib/prefs";
 
 const ALL_PANELS = ["commentary", "words", "confessions", "crossReferences"];
-const DEFAULTS = { translation: "bsb", fontStep: 1, panels: ALL_PANELS, position: null };
+const DEFAULTS = { translation: "bsb", fontStep: 1, theme: "system", focus: false, panels: ALL_PANELS, position: null };
 
 function memoryStore(initial: string | null = null) {
   let value = initial;
@@ -32,6 +32,8 @@ describe("reader preferences", () => {
     const prefs = {
       translation: "kjv",
       fontStep: 3,
+      theme: "dark" as const,
+      focus: true,
       panels: ["words" as const, "commentary" as const],
       position: "/romans/8/28?t=kjv",
     };
@@ -55,6 +57,7 @@ describe("reader preferences", () => {
     });
     expect(loadPrefs(saved({ fontStep: -2 })).fontStep).toBe(0);
     expect(loadPrefs(saved({ fontStep: "big" })).fontStep).toBe(1);
+    expect(loadPrefs(saved({ theme: "sepia" })).theme).toBe("system");
   });
 
   it("keeps a chosen layout, even an empty one, and drops unknown or repeated panels", () => {

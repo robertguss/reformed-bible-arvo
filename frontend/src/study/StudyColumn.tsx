@@ -4,6 +4,7 @@ import { PANELS, PANEL_TITLES, type PanelId, addPanel, movePanel, removePanel } 
 interface Props {
   panels: PanelId[];
   passage: string;
+  actions: ReactNode;
   onPanels: (next: PanelId[]) => void;
   render: (id: PanelId) => ReactNode;
 }
@@ -17,7 +18,7 @@ function Tool({ glyph, label, disabled, onClick }: { glyph: string; label: strin
   );
 }
 
-export function StudyColumn({ panels, passage, onPanels, render }: Props) {
+export function StudyColumn({ panels, passage, actions, onPanels, render }: Props) {
   const [chosen, setChosen] = useState<PanelId | null>(null);
   const active = chosen && panels.includes(chosen) ? chosen : panels[0];
   const closed = PANELS.filter((id) => !panels.includes(id));
@@ -37,7 +38,9 @@ export function StudyColumn({ panels, passage, onPanels, render }: Props) {
           </button>
         ))}
       </nav>
-      <p className="meta study-passage">{passage}</p>
+      <p className="meta study-passage">
+        {passage} {actions}
+      </p>
       {panels.map((id, index) => (
         <section key={id} className="panel" data-active={id === active} aria-labelledby={`panel-${id}`}>
           <header className="panel-header">

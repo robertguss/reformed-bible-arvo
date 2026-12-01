@@ -50,6 +50,8 @@ test "Chapter page serves HTML with a server body, Inertia JSON, partial reloads
   assert html.text.contains?("class=\"verse selected\" id=\"v28\"")
   assert html.text.contains?("class=\"verse\" id=\"v29\"")
   assert html.text.contains?("og:title")
+  assert html.text.contains?("rel=\"icon\"")
+  assert (html.header("Content-Security-Policy") or "").starts_with?("default-src 'none'; script-src 'self';")
   assert html.header("Vary") == Some("Accept-Encoding, X-Inertia")
   etag = html.header("ETag") or stop "html etag"
 

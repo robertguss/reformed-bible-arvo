@@ -1,18 +1,21 @@
-import { Head, router, usePage } from "@inertiajs/react";
+import { Head, Link, router, usePage } from "@inertiajs/react";
 import { useEffect, useState } from "react";
 import type { ChapterPageProps } from "../arvo.gen";
 import {
   SITE_NAME,
   type Selection,
   type View,
+  adjacentChapter,
   chapterPath,
   extendSelection,
   passageLabel,
   withQuery,
 } from "../lib/books";
+import { quotation } from "../lib/cite";
 import type { PanelId } from "../lib/panels";
-import { type Prefs, loadPrefs, savePrefs } from "../lib/prefs";
+import { type Prefs, applyTheme, loadPrefs, savePrefs } from "../lib/prefs";
 import { Reader } from "../reader/Reader";
+import { CopyButton } from "../shell/CopyButton";
 import { Header } from "../shell/Header";
 import { ViewProvider } from "../shell/view";
 import { CommentaryPanel } from "../study/CommentaryPanel";
@@ -55,6 +58,13 @@ export default function Chapter(props: ChapterPageProps) {
       savePrefs(next);
       return next;
     });
+
+  useEffect(() => {
+    if (!prefs.focus) return;
+    const onKey = (event: KeyboardEvent) => event.key === "Escape" && update({ focus: false });
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [prefs.focus]);
 
   const served: Selection | null = props.highlight
     ? { from: props.from_verse, to: props.to_verse }
@@ -117,6 +127,8 @@ export default function Chapter(props: ChapterPageProps) {
     studied.to > studied.from ? `-${studied.to}` : ""
   }`;
 
+  const neighbours = ([-1, 1] as const).map((step) => adjacentChapter(props.books, book, props.chapter, step));
+
   function panel(id: PanelId) {
     switch (id) {
       case "commentary":
@@ -163,7 +175,7 @@ export default function Chapter(props: ChapterPageProps) {
 
   return (
     <ViewProvider value={view}>
-      <div className="app">
+      <div className="app" data-focus={prefs.focus || undefined}>
         <Head title={`${passageLabel(book, props.chapter, selection)} — ${SITE_NAME}`} />
         <Header
           books={props.books}
@@ -175,8 +187,19 @@ export default function Chapter(props: ChapterPageProps) {
           fontStep={prefs.fontStep}
           onTranslation={changeTranslation}
           onCompare={changeCompare}
+          theme={prefs.theme}
           onFontStep={(fontStep) => update({ fontStep })}
+          onTheme={(theme) => {
+            applyTheme(theme);
+            update({ theme });
+          }}
+          onFocus={() => update({ focus: true })}
         />
+        {prefs.focus ? (
+          <button type="button" className="btn focus-exit" onClick={() => update({ focus: false })}>
+            Exit focus
+          </button>
+        ) : null}
         <div className="workbench">
           <main className="text-pane">
             <Reader
@@ -189,11 +212,31 @@ export default function Chapter(props: ChapterPageProps) {
               fontStep={prefs.fontStep}
               sources={props.sources}
               onSelect={select}
-            />
+            >
+              <nav className="pager" aria-label="Neighbouring chapters">
+                {neighbours.map((target, index) =>
+                  target ? (
+                    <Link key={index} href={withQuery(chapterPath(target.book, target.chapter), view)}>
+                      {index === 0 ? "‹ " : ""}
+                      {target.book.chapter_name} {target.chapter}
+                      {index === 1 ? " ›" : ""}
+                    </Link>
+                  ) : (
+                    <span key={index} />
+                  ),
+                )}
+              </nav>
+            </Reader>
           </main>
           <StudyColumn
             panels={prefs.panels}
             passage={passage}
+            actions={
+              <CopyButton
+                text={quotation(props.verses as VerseRow[], studied, passage, props.translation)}
+                label="Copy"
+              />
+            }
             onPanels={(panels) => update({ panels })}
             render={panel}
           />

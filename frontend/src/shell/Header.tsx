@@ -7,9 +7,11 @@ import {
   adjacentChapter,
   chapterPath,
 } from "../lib/books";
-import { FONT_STEPS } from "../lib/prefs";
+import type { Theme } from "../lib/prefs";
+import { AiStudy } from "./AiStudy";
 import { BookPicker } from "./BookPicker";
 import { ComparePicker } from "./ComparePicker";
+import { DisplayPicker } from "./DisplayPicker";
 import { Palette } from "./Palette";
 import { ReferenceBox } from "./ReferenceBox";
 import { useLink } from "./view";
@@ -22,15 +24,19 @@ interface Props {
   translation: string;
   compare: string[];
   fontStep: number;
+  theme: Theme;
   onTranslation: (id: string) => void;
   onCompare: (ids: string[]) => void;
   onFontStep: (step: number) => void;
+  onTheme: (theme: Theme) => void;
+  onFocus: () => void;
 }
 
 export function Header(props: Props) {
-  const { books, book, chapter, translation, fontStep } = props;
+  const { books, book, chapter, translation } = props;
   const [picking, setPicking] = useState(false);
   const [comparing, setComparing] = useState(false);
+  const [displaying, setDisplaying] = useState(false);
   const link = useLink();
   const translations = props.sources.filter((s) => s.kind === "translation" && s.active);
   const previous = adjacentChapter(books, book, chapter, -1);
@@ -96,21 +102,13 @@ export function Header(props: Props) {
         <button
           type="button"
           className="btn"
-          disabled={fontStep === 0}
-          onClick={() => props.onFontStep(fontStep - 1)}
+          aria-haspopup="dialog"
+          onClick={() => setDisplaying(true)}
         >
-          <span aria-hidden="true">A−</span>
-          <span className="sr-only">Smaller text</span>
+          <span aria-hidden="true">Aa</span>
+          <span className="sr-only">Display</span>
         </button>
-        <button
-          type="button"
-          className="btn"
-          disabled={fontStep === FONT_STEPS - 1}
-          onClick={() => props.onFontStep(fontStep + 1)}
-        >
-          <span aria-hidden="true">A+</span>
-          <span className="sr-only">Larger text</span>
-        </button>
+        <AiStudy />
       </div>
       <BookPicker
         open={picking}
@@ -125,6 +123,15 @@ export function Header(props: Props) {
         primary={translation}
         compare={props.compare}
         onCompare={props.onCompare}
+      />
+      <DisplayPicker
+        open={displaying}
+        onClose={() => setDisplaying(false)}
+        fontStep={props.fontStep}
+        theme={props.theme}
+        onFontStep={props.onFontStep}
+        onTheme={props.onTheme}
+        onFocus={props.onFocus}
       />
     </header>
   );
