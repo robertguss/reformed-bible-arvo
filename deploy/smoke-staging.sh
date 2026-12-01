@@ -158,4 +158,21 @@ CODE_404=$(curl -s -o /dev/null -w '%{http_code}' "${BASE_URL}/romans/99")
 test "${CODE_404}" = "404"
 echo "PASS [9] Workbench shell, ${ASSET} immutable, study props, partial reload, confession article, 404 page"
 
+# 10. Search and polish: policy header, favicon, noindex search shell, prefix and per-kind search
+grep -qi "^content-security-policy: default-src 'none'; script-src 'self';" "${TMP_DIR}/page.hdrs"
+curl -sfS "${BASE_URL}/assets/favicon-v1.svg" -o /dev/null
+curl -sfS "${BASE_URL}/search?q=only+comfort" -o "${TMP_DIR}/search.html"
+grep -q 'name="robots" content="noindex' "${TMP_DIR}/search.html"
+curl -sfS "${BASE_URL}/v1/search?q=the+lord+is+my+sheph&prefix=true&scope=translation:bsb&limit=6" -o "${TMP_DIR}/prefix.json"
+curl -sfS "${BASE_URL}/v1/search?q=only+comfort&kind=confession&limit=20" -o "${TMP_DIR}/kind.json"
+curl -sfS "${BASE_URL}/v1/search?q=all+things+work+together+for+good&kind=translation&limit=5" -o "${TMP_DIR}/common.json"
+python3 - "${TMP_DIR}/prefix.json" "${TMP_DIR}/kind.json" "${TMP_DIR}/common.json" <<'PY'
+import json, sys
+shown = lambda path: [item["value"]["display"] for item in json.load(open(path))["items"]]
+assert "Psalm 23:1" in shown(sys.argv[1]), shown(sys.argv[1])
+assert "HC Q1" in shown(sys.argv[2]), shown(sys.argv[2])
+assert "Romans 8:28" in shown(sys.argv[3]), shown(sys.argv[3])
+PY
+echo "PASS [10] CSP header, favicon, noindex /search, prefix search, confession and common-word search"
+
 echo "=== ALL LIVE STAGING SMOKE CHECKS PASSED ==="
