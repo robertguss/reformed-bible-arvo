@@ -357,18 +357,25 @@ def prepare_all() -> dict[str, Any]:
             ch = int(doc["chapter"])
             ingested_by_res[rid][book].add(ch)
             h_by_v = {int(h["beforeVerse"]): str(h["text"]) for h in doc.get("headings", []) if "beforeVerse" in h}
+            blocks_by_v: dict[int, list[dict[str, Any]]] = collections.defaultdict(list)
+            for block in doc.get("blocks", []):
+                blocks_by_v[int(block["verse"])].append({"at": int(block["at"]), "style": str(block["style"])})
             for vobj in doc["verses"]:
                 vn = int(vobj["verse"])
                 key = f"{rid}|{book}|{ch:03d}|{vn:03d}"
                 payload: dict[str, Any] = {"verse": vn}
                 if vn in h_by_v:
                     payload["heading"] = h_by_v[vn]
+                if vn in blocks_by_v:
+                    payload["blocks"] = blocks_by_v[vn]
                 if vobj.get("absent"):
                     payload["absent"] = True
                     payload["note"] = vobj.get("note", "")
                 else:
                     payload["text"] = vobj.get("text", [])
                     vplain = runs_to_text(payload["text"])
+                    if vn in blocks_by_v and any(ord(c) > 0xFFFF for c in vplain):
+                        raise ValueError(f"{key}: block offsets count UTF-16 units, but the text has an astral character")
                     wsum += len(vplain.split())
                     add_fts(f"verse:{key}", f"translation:{rid}", f"{book} {ch}:{vn}", vplain)
                 cnt += 1
@@ -880,6 +887,10 @@ def prepare_all() -> dict[str, Any]:
             }),
         ),
         ("catalog", compact_json({"resources": catalog_resources})),
+        (
+            "catalog_slim",
+            compact_json({"resources": [{k: v for k, v in r.items() if k != "ingested"} for r in catalog_resources]}),
+        ),
         (
             "sync_meta",
             compact_json({

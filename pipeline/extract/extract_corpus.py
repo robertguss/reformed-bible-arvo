@@ -8,6 +8,7 @@ import argparse
 import hashlib
 import json
 import re
+import shutil
 import time
 import unicodedata
 import zipfile
@@ -71,8 +72,11 @@ def ensure_verified_unpacked(cache_dir: Path, verify_zip: bool = True) -> tuple[
         expected = lock["archiveSha256"]
         if actual != expected:
             raise ValueError(f"Archive SHA-256 mismatch: {actual} != {expected}")
-    if not (unpacked_dir / "resources").is_dir():
-        unpacked_dir.mkdir(parents=True, exist_ok=True)
+    package = unpacked_dir / "datapackage.json"
+    unpacked = json.loads(package.read_text(encoding="utf-8"))["version"] if package.is_file() else None
+    if unpacked != lock["release"]:
+        shutil.rmtree(unpacked_dir, ignore_errors=True)
+        unpacked_dir.mkdir(parents=True)
         with zipfile.ZipFile(zip_path) as zf:
             zf.extractall(unpacked_dir)
     return lock, unpacked_dir

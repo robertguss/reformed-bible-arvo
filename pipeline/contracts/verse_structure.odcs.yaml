@@ -79,42 +79,37 @@ schema:
     required: true
     logicalTypeOptions:
       minimum: 0.0
-      maximum: 96.0
   - name: xref_in
     logicalType: integer
     physicalType: bigint
     required: true
     logicalTypeOptions:
       minimum: 0.0
-      maximum: 174.0
   - name: xref_total
     logicalType: integer
     physicalType: bigint
     required: true
     logicalTypeOptions:
       minimum: 0.0
-      maximum: 238.0
   - name: xref_votes
     logicalType: integer
     physicalType: bigint
     required: true
     logicalTypeOptions:
       minimum: 0.0
-      maximum: 13323.0
   - name: xref_cross_testament
     logicalType: integer
     physicalType: bigint
     required: true
     logicalTypeOptions:
       minimum: 0.0
-      maximum: 53.0
   - name: xref_centrality_rank
     logicalType: integer
     physicalType: bigint
     required: true
     logicalTypeOptions:
       minimum: 1.0
-      maximum: 30289.0
+      maximum: 31102.0
   - name: confession_count
     logicalType: integer
     physicalType: bigint

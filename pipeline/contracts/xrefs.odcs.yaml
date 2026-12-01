@@ -98,7 +98,6 @@ schema:
     required: true
     logicalTypeOptions:
       minimum: 1.0
-      maximum: 1317.0
   - name: is_cross_testament
     logicalType: boolean
     physicalType: boolean
