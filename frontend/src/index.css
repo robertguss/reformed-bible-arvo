@@ -1,0 +1,93 @@
+@import "tailwindcss";
+
+@theme {
+  --color-ink: #1d1b18;
+  --color-muted: #5b564e;
+  --color-paper: #fbfaf7;
+  --color-panel: #ffffff;
+  --color-rule: #d8d3c9;
+  --color-accent: #6b2d1f;
+  --color-highlight: #fbe7a8;
+  --color-hover: #f2efe7;
+  --color-focus: #1a5fb4;
+  --font-serif: Georgia, "Iowan Old Style", "Times New Roman", serif;
+  --font-sans: system-ui, -apple-system, "Segoe UI", sans-serif;
+}
+
+@layer base {
+  html {
+    color-scheme: light;
+  }
+  body {
+    background: var(--color-paper);
+    color: var(--color-ink);
+    font-family: var(--font-serif);
+    line-height: 1.6;
+  }
+  a {
+    color: var(--color-accent);
+  }
+  :focus-visible {
+    outline: 3px solid var(--color-focus);
+    outline-offset: 2px;
+  }
+}
+
+@layer components {
+  .site-header {
+    font-family: var(--font-sans);
+    border-bottom: 1px solid var(--color-rule);
+    padding: 0.75rem 1rem;
+  }
+  .site-header nav a {
+    margin-right: 0.9rem;
+  }
+  .ssr-main {
+    max-width: 40rem;
+    margin: 0 auto;
+    padding: 1rem 2rem 4rem;
+  }
+  .meta {
+    color: var(--color-muted);
+    font-family: var(--font-sans);
+    font-size: 0.8rem;
+  }
+  .card {
+    background: var(--color-panel);
+    border: 1px solid var(--color-rule);
+    border-radius: 0.5rem;
+    padding: 1rem 1.25rem;
+    margin: 1rem 0;
+  }
+  ul.cols {
+    columns: 2;
+    padding-left: 1.25rem;
+  }
+  .scripture {
+    font-size: 1.15rem;
+  }
+  .scripture .verse {
+    border-radius: 0.25rem;
+    padding: 0.1rem 0.25rem;
+    margin: 0;
+  }
+  .scripture .verse.selected {
+    background: var(--color-highlight);
+  }
+  .scripture .vnum {
+    color: var(--color-muted);
+    font-family: var(--font-sans);
+    font-size: 0.7em;
+    margin-right: 0.35em;
+  }
+  .scripture .absent {
+    color: var(--color-muted);
+  }
+  .section-heading {
+    color: var(--color-muted);
+    font-family: var(--font-sans);
+    font-size: 1rem;
+    font-weight: 600;
+    margin: 1.25rem 0 0.25rem;
+  }
+}

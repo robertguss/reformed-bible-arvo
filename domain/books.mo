@@ -807,6 +807,8 @@ fn reserved_paths() : List(Text)
     "v1",
     "mcp",
     "confessions",
+    "assets",
+    "search",
     "data",
     ".well-known",
     "health",

@@ -68,6 +68,10 @@ fn apply_public_cache(
 
   etag = compute_etag(release, res.body)
   cache_val = "public, max-age=3600, s-maxage=86400, stale-while-revalidate=604800"
+  vary_val = case res.header("Vary")
+    Some(v) if not v.trim.empty?: "Accept-Encoding, #{v.trim}"
+    Some(_) | None: "Accept-Encoding"
+  end
   if req.method.ascii_uppercase == "GET" and etag_matches?(req.header("If-None-Match"), etag)
     var kept_headers = []
     for (hk, hv) in res.headers
@@ -80,12 +84,12 @@ fn apply_public_cache(
     return Api.Response(status: 304, headers: kept_headers, body: Bytes.empty)
       .with_header("ETag", etag)
       .with_header("Cache-Control", cache_val)
-      .with_header("Vary", "Accept-Encoding")
+      .with_header("Vary", vary_val)
   end
 
   res.with_header("ETag", etag)
     .with_header("Cache-Control", cache_val)
-    .with_header("Vary", "Accept-Encoding")
+    .with_header("Vary", vary_val)
 end
 
 test "compute_etag, etag_matches?, and apply_public_cache handle 200, 304, 422, and 429 cleanly"

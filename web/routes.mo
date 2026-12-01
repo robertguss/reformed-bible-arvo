@@ -1,8 +1,7 @@
-## Complete HTTP routing, OpenAPI/Discovery/OAuth handlers, vendor-safe `/v1` & `/mcp`
-## rate limiting, SSR HTML dispatch, and `arvo contracts` export.
+## HTTP routing for OpenAPI/Discovery/OAuth handlers, vendor-safe `/v1` & `/mcp`
+## rate limiting, and the confession HTML pages.
 module Web.Routes
-expose contracts,
-health,
+expose health,
 get_llms,
 get_llms_full,
 get_mcp_card,
@@ -27,13 +26,10 @@ v1_study_passage,
 post_mcp,
 get_mcp,
 delete_mcp,
-ssr_home,
 ssr_confessions_index,
 ssr_confession_outline,
 ssr_confession_part1,
 ssr_confession_part2,
-ssr_passage_chapter,
-ssr_passage_verses,
 prune_rate_limits
 use Api
 use Arvo.Discovery
@@ -188,17 +184,6 @@ fn run_v1_capability(
     Error(err): Errors.error_to_response(err)
   end
   HttpCache.apply_public_cache(req, cenv.release, apply_rl_headers(raw_res, rl_hdrs), true)
-end
-
-## Exported contracts JSON summary for `arvo contracts --check`.
-fn contracts() : Json
-  Json.Object({
-    "app": Json.String("reformed-bible-arvo"),
-    "version": Json.String("2.0.0"),
-    "capabilities": Json.int(Registry.all_bound_actions().size),
-    "prompts": Json.int(Registry.all_mcp_prompts().size),
-    "openapi": Registry.openapi_document("http://127.0.0.1:8000")
-  })
 end
 
 ## `GET /health` (`ReadFiles`-only) verifying MoDB corpus handle, release, FTS count, and buckets.
@@ -528,14 +513,6 @@ fn delete_mcp(req: Api.Request, clock: Clock, rng: SecureRandom, env: Env) : Api
 end
 
 ## Strictly `ReadFiles`-only SSR web handlers (never rate-limited, never write to disk).
-fn ssr_home(req: Api.Request, rf: ReadFiles, env: Env) : Api.Response
-  cenv = case PublicAction.load_corpus_env(rf, Corpus.corpus_path_from_env(env))
-    Ok(ce): ce
-    Error(err): return HttpCache.apply_public_cache(req, "err", Errors.error_to_response(err), false)
-  end
-  HttpCache.apply_public_cache(req, cenv.release, Ssr.render_home(cenv, origin_of(env)), false)
-end
-
 fn ssr_confessions_index(req: Api.Request, rf: ReadFiles, env: Env) : Api.Response
   cenv = case PublicAction.load_corpus_env(rf, Corpus.corpus_path_from_env(env))
     Ok(ce): ce
@@ -598,48 +575,6 @@ fn ssr_confession_part2(
   dec_p1 = Api.percent_decode(part1, false) or part1
   dec_p2 = Api.percent_decode(part2, false) or part2
   res = case Ssr.render_confession_article_page(cenv, origin_of(env), dec_id, "#{dec_p1}.#{dec_p2}")
-    Ok(r): r
-    Error(m): Api.text_response(500, m)
-  end
-  HttpCache.apply_public_cache(req, cenv.release, res, false)
-end
-
-fn ssr_passage_chapter(
-  req: Api.Request,
-  rf: ReadFiles,
-  env: Env,
-  book: Text,
-  chapter: Text
-) : Api.Response
-  cenv = case PublicAction.load_corpus_env(rf, Corpus.corpus_path_from_env(env))
-    Ok(ce): ce
-    Error(err): return HttpCache.apply_public_cache(req, "err", Errors.error_to_response(err), false)
-  end
-  dec_bk = Api.percent_decode(book, false) or book
-  dec_ch = Api.percent_decode(chapter, false) or chapter
-  res = case Ssr.render_passage_page(cenv, origin_of(env), dec_bk, dec_ch, None)
-    Ok(r): r
-    Error(m): Api.text_response(500, m)
-  end
-  HttpCache.apply_public_cache(req, cenv.release, res, false)
-end
-
-fn ssr_passage_verses(
-  req: Api.Request,
-  rf: ReadFiles,
-  env: Env,
-  book: Text,
-  chapter: Text,
-  verses: Text
-) : Api.Response
-  cenv = case PublicAction.load_corpus_env(rf, Corpus.corpus_path_from_env(env))
-    Ok(ce): ce
-    Error(err): return HttpCache.apply_public_cache(req, "err", Errors.error_to_response(err), false)
-  end
-  dec_bk = Api.percent_decode(book, false) or book
-  dec_ch = Api.percent_decode(chapter, false) or chapter
-  dec_vs = Api.percent_decode(verses, false) or verses
-  res = case Ssr.render_passage_page(cenv, origin_of(env), dec_bk, dec_ch, Some(dec_vs))
     Ok(r): r
     Error(m): Api.text_response(500, m)
   end

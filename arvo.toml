@@ -1,6 +1,6 @@
 [app]
 entry = "main.mo"
-contracts_module = "Web.Routes"
+contracts_module = "Web.Pages"
 contracts_fn = "contracts"
 strength_dir = "strength"
 

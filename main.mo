@@ -1,10 +1,12 @@
 ## Single-binary Reformed Bible Study server powered by Mo + MoDB + Arvo.
 module Main
 use Json
+use Web.Pages
 use Web.Routes
 
 api
   port 8000
+  static "/assets" from "public/assets"
 
   get "/health" Routes.health
   get "/llms.txt" Routes.get_llms
@@ -37,13 +39,13 @@ api
   get "/mcp" Routes.get_mcp
   delete "/mcp" Routes.delete_mcp
 
-  get "/" Routes.ssr_home
+  get "/" Pages.home
   get "/confessions" Routes.ssr_confessions_index
   get "/confessions/:id" Routes.ssr_confession_outline
   get "/confessions/:id/:part1" Routes.ssr_confession_part1
   get "/confessions/:id/:part1/:part2" Routes.ssr_confession_part2
-  get "/:book/:chapter" Routes.ssr_passage_chapter
-  get "/:book/:chapter/:verses" Routes.ssr_passage_verses
+  get "/:book/:chapter" Pages.chapter
+  get "/:book/:chapter/:verses" Pages.chapter_verses
 
   job "rate_limits.prune" Routes.prune_rate_limits every 15.minutes
 end
@@ -51,7 +53,7 @@ end
 ## Supports `mo run main.mo --arvo-contracts` for `arvo contracts`.
 fn main(args: Args, console: Console) : Int
   if args.list.contains?("--arvo-contracts")
-    console.print(Json.encode(Routes.contracts()))
+    console.print(Json.encode(Pages.contracts()))
     0
   else
     console.print("Start server with: mo serve --workers 8 --data . main.mo")

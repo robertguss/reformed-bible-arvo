@@ -13,3 +13,5 @@ dist/
 .arvo/
 .danaflow/
 .keel/
+public/
+tmp/
