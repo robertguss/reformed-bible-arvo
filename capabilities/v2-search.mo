@@ -644,9 +644,10 @@ fn handle_study_passage(
       end
       l
   end
-  include_words? = case args.bool_at("include_words")
-    Some(b): b
-    None: true
+  include_words? = case args.path("include_words")
+    Some(Json.Boolean(b)): b
+    Some(Json.String(s)): s.trim != "false"
+    Some(_) | None: true
   end
 
   passages = try PublicAction.parse_passages(ref_str)

@@ -437,6 +437,12 @@ test "All 4 v2 capabilities, 4 MCP prompts, and 2 MCP resources match parity cle
   assert (j_st.list_at("items.0.value.confessionArticles") or []).size == 2
   assert (j_st.list_at("items.0.value.crossReferences") or []).size == 10
   assert (j_st.list_at("items.0.value.lexicon") or []).size >= 2
+  (_cnw, no_words) = WebTest.send(
+    client,
+    app,
+    Api.get("/v1/study/Romans%208:28?include_words=false").with_header("Host", "reformed-bible.test")
+  )
+  assert no_words.status == 200 and not no_words.text.contains?("\"lexicon\":[{")
 
   # 4. get_lexicon_entries (batch + missing code in versificationNotes)
   j_bl = assert_surface_parity(
