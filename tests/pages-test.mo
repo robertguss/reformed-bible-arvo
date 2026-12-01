@@ -162,7 +162,7 @@ test "Unknown books, chapters, verses and translations resolve to NotFound or th
   assert home.text.contains?("&quot;component&quot;:&quot;Chapter&quot;")
 end
 
-test "Confession pages serve the index, an outline and an article whose proofs link back to the reader"
+test "Confession and search pages serve the index, an outline, an article whose proofs link back, and the search shell"
   files = Files.in_memory({})
   _cpath = CorpusFixture.seed_fixture(files)
   t0 = Time.parse("2026-11-29T18:00:00Z") or stop "t0"
@@ -201,6 +201,13 @@ test "Confession pages serve the index, an outline and an article whose proofs l
   assert adoc.text_at("props.article.citation") == Some("WCF 3.6")
   assert adoc.text_at("props.article.proofs.0.refs.0.url") == Some("/romans/8/28-30")
   assert adoc.path("props.previous") == Some(Json.Null) and adoc.path("props.next") == Some(Json.Null)
+
+  (_c5, search) = WebTest.send(client, app, get("/search?q=%22%3Eonly+comfort"))
+  assert search.status == 200 and search.text.contains?("name=\"robots\" content=\"noindex")
+  assert search.text.contains?("value=\"&quot;&gt;only comfort\"")
+  (_c6, search_json) = WebTest.send(client, app, xhr("/search?q=%22%3Eonly+comfort"))
+  assert page_json(search_json).text_at("component") == Some("Search")
+  assert page_json(search_json).text_at("props.query") == Some("\">only comfort")
 
   for path in ["/confessions/nope", "/confessions/hc/999", "/confessions/wcf/3/x"]
     (_c, res) = WebTest.send(client, app, xhr(path))

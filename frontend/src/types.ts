@@ -163,3 +163,14 @@ export interface PassageVerse {
   absent?: boolean;
   note?: string;
 }
+
+export interface SearchHit {
+  docId: string;
+  kind: string;
+  resourceId: string;
+  ref: string;
+  display: string;
+  title: string;
+  snippet: string;
+  url: string;
+}

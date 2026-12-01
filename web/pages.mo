@@ -16,6 +16,7 @@ use Json
 use Modb
 use Web.ConfessionPages
 use Web.PageShell
+use Web.SearchPage
 use Web.Ssr
 use Web.Study
 
@@ -55,6 +56,12 @@ fn contracts() : Inertia.AppContractManifest
       Inertia.page_contract[PageShell.NotFoundProps, PageShell.SharedProps](
         "NotFound",
         ["/nowhere/1"],
+        Inertia.Of,
+        Inertia.Of
+      ),
+      Inertia.page_contract[SearchPage.SearchProps, PageShell.SharedProps](
+        "Search",
+        ["/search"],
         Inertia.Of,
         Inertia.Of
       ),

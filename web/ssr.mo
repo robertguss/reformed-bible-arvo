@@ -9,6 +9,7 @@ not_found_page,
 confessions_index_page,
 confession_outline_page,
 confession_article_page,
+search_page,
 render_sitemap,
 render_robots
 use Api
@@ -323,6 +324,22 @@ fn confession_article_page(origin: Text, confession_title: Text, article: Json) 
     </section>
     """
   PageHtml(status: 200, seo: seo, body: body)
+end
+
+## `/search` content: the search form, kept out of search engines' indexes.
+fn search_page(origin: Text, query: Text) : PageHtml
+  PageHtml(
+    status: 200,
+    seo: Seo.meta("Search — Reformed Bible Study").with_canonical("#{origin}/search").with_noindex,
+    body: """
+      <h1 class="reader-title">Search</h1>
+      <form action="/search" role="search" aria-label="Search the library" class="search-form">
+        <label for="search-words" class="sr-only">Words to search for</label>
+        <input id="search-words" class="field" name="q" value="#{Seo.escape_html(query)}">
+        <button type="submit" class="btn">Search</button>
+      </form>
+      """
+  )
 end
 
 ## Renders `/sitemap.xml` via `Arvo.Seo` covering home, confessions directory, 6 outlines, 1,189 chapters, and all articles.

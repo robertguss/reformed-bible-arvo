@@ -3,11 +3,11 @@ import type { ConfessionsPageProps } from "../arvo.gen";
 import { SITE_NAME } from "../lib/books";
 import { SiteHeader } from "../shell/SiteHeader";
 
-export default function Confessions({ confessions, books }: ConfessionsPageProps) {
+export default function Confessions({ confessions, books, sources }: ConfessionsPageProps) {
   return (
     <>
       <Head title={`Confessions and Catechisms — ${SITE_NAME}`} />
-      <SiteHeader books={books} />
+      <SiteHeader books={books} sources={sources} />
       <main className="reader">
         <h1 className="reader-title">Confessions and Catechisms</h1>
         <ul className="toc">

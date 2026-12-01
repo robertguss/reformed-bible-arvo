@@ -11,7 +11,7 @@ export default function ConfessionOutline(props: ConfessionOutlinePageProps) {
   return (
     <>
       <Head title={`${outline.title} — ${SITE_NAME}`} />
-      <SiteHeader books={props.books} />
+      <SiteHeader books={props.books} sources={props.sources} />
       <main className="reader">
         <p className="meta">
           <Link href="/confessions">Confessions</Link>

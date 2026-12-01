@@ -56,7 +56,7 @@ export function ReferenceBox({ books }: { books: Book[] }) {
   }
 
   return (
-    <form onSubmit={submit} className="reference-box" role="search">
+    <form onSubmit={submit} className="reference-box" role="search" aria-label="Go to a passage">
       <label htmlFor="reference" className="sr-only">
         Passage
       </label>

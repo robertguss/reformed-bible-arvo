@@ -50,12 +50,19 @@ export interface NotFoundProps {
 
 export type NotFoundPageProps = NotFoundProps & SharedProps;
 
+export interface SearchProps {
+  query: string;
+}
+
+export type SearchPageProps = SearchProps & SharedProps;
+
 export interface ArvoPagePropsMap {
   Chapter: ChapterPageProps;
   ConfessionArticle: ConfessionArticlePageProps;
   ConfessionOutline: ConfessionOutlinePageProps;
   Confessions: ConfessionsPageProps;
   NotFound: NotFoundPageProps;
+  Search: SearchPageProps;
 }
 
 export type ArvoPageName = keyof ArvoPagePropsMap;

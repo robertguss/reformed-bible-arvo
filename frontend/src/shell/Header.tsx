@@ -10,6 +10,7 @@ import {
 import { FONT_STEPS } from "../lib/prefs";
 import { BookPicker } from "./BookPicker";
 import { ComparePicker } from "./ComparePicker";
+import { Palette } from "./Palette";
 import { ReferenceBox } from "./ReferenceBox";
 import { useLink } from "./view";
 
@@ -63,6 +64,7 @@ export function Header(props: Props) {
         ) : null}
       </nav>
       <ReferenceBox books={books} />
+      <Palette books={books} sources={props.sources} translation={translation} />
       <Link href="/confessions" className="btn">
         Confessions
       </Link>

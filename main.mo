@@ -5,6 +5,7 @@ use Json
 use Web.ConfessionPages
 use Web.Pages
 use Web.Routes
+use Web.SearchPage
 
 api
   port 8000
@@ -42,6 +43,7 @@ api
   delete "/mcp" Routes.delete_mcp
 
   get "/" Pages.home
+  get "/search" SearchPage.search
   get "/confessions" ConfessionPages.index
   get "/confessions/:id" ConfessionPages.outline
   get "/confessions/:id/:article" ConfessionPages.article
@@ -70,6 +72,7 @@ fn export_fixtures(files: Files, env: Env) : Result(Int, Text)
     ),
     ("NotFound/unknown_book", Pages.chapter(fixture_request("/nowhere/1"), rf, env, "nowhere", "1")),
     ("Confessions/index", ConfessionPages.index(fixture_request("/confessions"), rf, env)),
+    ("Search/words", SearchPage.search(fixture_request("/search?q=only+comfort"), rf, env)),
     (
       "ConfessionOutline/hc",
       ConfessionPages.outline(fixture_request("/confessions/hc"), rf, env, "hc")
@@ -85,6 +88,7 @@ fn export_fixtures(files: Files, env: Env) : Result(Int, Text)
     ".arvo/fixtures/Chapter",
     ".arvo/fixtures/NotFound",
     ".arvo/fixtures/Confessions",
+    ".arvo/fixtures/Search",
     ".arvo/fixtures/ConfessionOutline",
     ".arvo/fixtures/ConfessionArticle"
   ]

@@ -333,7 +333,8 @@
   .chip:hover {
     background: var(--color-hover);
   }
-  .chip[aria-pressed="true"] {
+  .chip[aria-pressed="true"],
+  .chip[aria-current="page"] {
     background: var(--color-accent);
     border-color: var(--color-accent);
     color: var(--color-panel);
@@ -466,6 +467,51 @@
   }
   .sheet::backdrop {
     background: rgb(29 27 24 / 0.4);
+  }
+  .kbd {
+    color: var(--color-muted);
+    font-family: var(--font-sans);
+    font-size: 0.75rem;
+  }
+  .palette {
+    margin-top: 12dvh;
+    padding: 0.75rem;
+  }
+  .palette-list {
+    font-family: var(--font-sans);
+    font-size: 0.9rem;
+    margin-top: 0.5rem;
+    max-height: 60dvh;
+    overflow-y: auto;
+  }
+  .palette [cmdk-group-heading] {
+    color: var(--color-muted);
+    font-size: 0.75rem;
+    padding: 0.5rem 0.5rem 0.2rem;
+  }
+  .palette [cmdk-item] {
+    border-radius: 0.375rem;
+    cursor: pointer;
+    padding: 0.4rem 0.5rem;
+  }
+  .palette [cmdk-item][data-selected="true"] {
+    background: var(--color-hover);
+  }
+  .palette-snippet {
+    color: var(--color-muted);
+    font-family: var(--font-serif);
+  }
+  .search-form {
+    display: flex;
+    gap: 0.25rem;
+    margin: 1rem 0;
+  }
+  .search-form .field {
+    flex: 1;
+  }
+  .hits mark {
+    background: var(--color-highlight);
+    color: inherit;
   }
   .word-lemma {
     font-size: 1.75rem;

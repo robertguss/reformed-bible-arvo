@@ -16,7 +16,7 @@ export default function ConfessionArticle(props: ConfessionArticlePageProps) {
   return (
     <>
       <Head title={`${article.citation} — ${SITE_NAME}`} />
-      <SiteHeader books={props.books} />
+      <SiteHeader books={props.books} sources={props.sources} />
       <main className="reader">
         <p className="meta">
           <Link href={`/confessions/${article.confession}`}>

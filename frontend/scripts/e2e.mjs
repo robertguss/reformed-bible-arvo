@@ -315,6 +315,59 @@ async function run(browser, viewport) {
     }
   });
 
+  const openPalette = async () => {
+    if (tag === "mobile") await page.getByRole("button", { name: /^Search/ }).click();
+    else await page.keyboard.press("Control+k");
+    return page.locator("dialog.palette input");
+  };
+
+  await scenario("the palette jumps to a passage and to a confession article", async () => {
+    await (await openPalette()).fill("ps 23:4");
+    await page.locator("dialog.palette [cmdk-item]", { hasText: "Psalm 23:4" }).waitFor();
+    await page.keyboard.press("Enter");
+    await page.waitForURL(/\/psalms\/23\/4$/);
+    await page.waitForSelector("#v4.selected");
+    await (await openPalette()).fill("wsc 1");
+    await page.keyboard.press("Enter");
+    await page.waitForURL(/\/confessions\/wsc\/1$/);
+    await page.getByRole("heading", { name: "WSC Q1" }).waitFor();
+  });
+
+  await scenario("the palette finds a verse from its opening words", async () => {
+    await (await openPalette()).fill("the lord is my sheph");
+    const hit = page.locator("dialog.palette [cmdk-item]", { hasText: "Psalm 23:1" });
+    await hit.waitFor();
+    await capture("palette");
+    await hit.click();
+    await page.waitForURL(/\/psalms\/23\/1$/);
+    await page.waitForSelector("#v1.selected");
+  });
+
+  await scenario("the search page searches Scripture, the confessions and the commentaries", async () => {
+    await (await openPalette()).fill("only comfort");
+    await page.keyboard.press("Enter");
+    await page.waitForURL(/\/search\?q=only(\+|%20)comfort$/);
+    await page.locator(".hits").getByRole("link", { name: "2 Corinthians 7:7" }).waitFor();
+    await page.getByRole("link", { name: "Commentary", exact: true }).click();
+    await page.waitForURL(/in=commentary/);
+    await page.locator(".hits > li").first().waitFor();
+    const before = await page.locator(".hits > li").count();
+    await page.getByRole("button", { name: "Show more" }).click();
+    await page.waitForFunction((count) => document.querySelectorAll(".hits > li").length > count, before);
+    await page.getByRole("link", { name: "Confessions", exact: true }).last().click();
+    await page.waitForURL(/in=confessions/);
+    const article = page.locator(".hits > li", { hasText: "HC Q1" });
+    await article.locator("mark", { hasText: "comfort" }).waitFor();
+    await capture("search");
+    await article.getByRole("link", { name: "HC Q1" }).click();
+    await page.waitForURL(/\/confessions\/hc\/1$/);
+  });
+
+  await scenario("a search that finds nothing says so and explains whole-word matching", async () => {
+    await page.goto(`${base}/search?q=zzyzx`, { waitUntil: "networkidle" });
+    await page.getByRole("status").getByText("Nothing in Scripture has all of").waitFor();
+  });
+
   await scenario("an unknown confession answers 404 with a way back", async () => {
     const response = await page.goto(`${base}/confessions/nope`, { waitUntil: "networkidle" });
     if (response.status() !== 404) throw new Error(`status ${response.status()}`);
